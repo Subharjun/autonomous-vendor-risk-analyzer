@@ -1,0 +1,4509 @@
+{
+  "id": "a3c172e5-853f-457b-b511-faaf4f046dd4",
+  "version": "1.9",
+  "name": "Autonomous_Vendor_Risk_Analyzer",
+  "runtime": "maestro",
+  "nodes": [
+    {
+      "id": "financialRisk",
+      "type": "core.action.script",
+      "typeVersion": "1.1",
+      "display": {
+        "label": "Financial Risk",
+        "icon": "code"
+      },
+      "inputs": {
+        "script": "var t = $vars.intake.output;\nvar gst = $vars.gstParse.output || $vars.gstFallback.output || {};\nvar web = $vars.webParse.output || $vars.webFallback.output || {};\nvar news = $vars.newsParse.output || $vars.newsFallback.output || {};\n\nvar spend = Number(t.annualSpendInr) || 0;\nvar spendFactor = 0;\nvar spendNote = '';\nif (spend > 10000000) { spendFactor = 10; spendNote = 'High annual spend (INR ' + spend + ') increases financial exposure'; }\n\nvar intakeFactor = 0;\nvar intakeNote = '';\nif (t.intakeValid !== true) {\n  var ie = t.intakeErrors || [];\n  intakeFactor = 15;\n  intakeNote = 'Vendor intake data has validation issues: ' + ie.join('; ');\n}\n\nvar score = (gst.points || 0) + (web.points || 0) + (news.points || 0) + spendFactor + intakeFactor;\nif (score > 100) { score = 100; }\n\nvar tier = 'Low';\nif (score >= 60) { tier = 'High'; }\nelse if (score >= 30) { tier = 'Medium'; }\n\nvar riskFactors = [];\nvar gstFlags = gst.flags || [];\nvar i;\nfor (i = 0; i < gstFlags.length; i++) { riskFactors.push('GST: ' + gstFlags[i]); }\nvar webFlags = web.flags || [];\nfor (i = 0; i < webFlags.length; i++) { riskFactors.push('Website: ' + webFlags[i]); }\nvar newsFlags = news.flags || [];\nfor (i = 0; i < newsFlags.length; i++) { riskFactors.push('News: ' + newsFlags[i]); }\nif (spendNote) { riskFactors.push('Spend: ' + spendNote); }\nif (intakeNote) { riskFactors.push('Intake: ' + intakeNote); }\n\nvar briefing = '';\nbriefing += 'Vendor: ' + t.vendorName + ' (GSTIN ' + t.gstin + ')\\n';\nbriefing += 'Category: ' + t.vendorCategory + ' | Annual spend INR ' + spend + ' | State: ' + t.stateName + '\\n\\n';\nbriefing += 'GST Verification: status=' + gst.gstStatus + ', verified=' + gst.verified + ', legalName=' + gst.legalName + ', registeredOn=' + gst.registrationDate + ', yearsRegistered=' + gst.yearsRegistered + '\\n';\nbriefing += 'GST flags: ' + (gstFlags.length ? gstFlags.join('; ') : 'none') + '\\n\\n';\nbriefing += 'Website Check: url=' + web.url + ', reachable=' + web.reachable + ', https=' + web.secure + ', trustSignals=' + web.trustSignals + '\\n';\nbriefing += 'Website flags: ' + (webFlags.length ? webFlags.join('; ') : 'none') + '\\n\\n';\nbriefing += 'Adverse Media: articlesScanned=' + news.articlesScanned + ', highSeverity=' + news.adverseHigh + ', mediumSeverity=' + news.adverseMedium + '\\n';\nbriefing += 'News flags: ' + (newsFlags.length ? newsFlags.join('; ') : 'none') + '\\n\\n';\nbriefing += 'Computed risk score: ' + score + '/100 (' + tier + ')\\n';\nbriefing += 'Additional factors: ' + (riskFactors.length ? riskFactors.join('; ') : 'none');\n\nreturn {\n  vendorName: t.vendorName,\n  riskScore: score,\n  riskTier: tier,\n  riskFactors: riskFactors,\n  briefingText: briefing\n};"
+      },
+      "outputs": {
+        "output": {
+          "type": "any",
+          "description": "The return value of the script",
+          "source": "=result.response",
+          "var": "output"
+        },
+        "error": {
+          "type": "object",
+          "description": "Error information if the node fails",
+          "source": "=Error",
+          "var": "error",
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "detail",
+              "category",
+              "status"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Error code as a string"
+              },
+              "message": {
+                "type": "string",
+                "description": "High-level error message"
+              },
+              "detail": {
+                "type": "string",
+                "description": "Detailed error description"
+              },
+              "category": {
+                "type": "string",
+                "description": "Error category"
+              },
+              "status": {
+                "type": "integer",
+                "description": "HTTP status code"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "id": "aiSummary",
+      "type": "uipath.agent.autonomous",
+      "typeVersion": "1.3",
+      "display": {
+        "label": "AI Summary",
+        "icon": "autonomous-agent"
+      },
+      "inputs": {
+        "source": "0d6f1791-5b37-48a0-aaac-57d595582b8c",
+        "errorHandlingEnabled": true,
+        "systemPrompt": "You are a vendor risk analyst assistant. Ground every statement in the provided briefing.",
+        "userPrompt": "Write the summary, recommendedAction, and rationale for the vendor risk briefing.",
+        "agentInputVariables": [
+          {
+            "id": "financialRisk__output__briefingText",
+            "type": "string",
+            "binding": "=$vars.financialRisk.output.briefingText"
+          }
+        ],
+        "agentOutputVariables": [
+          {
+            "id": "summary",
+            "type": "string"
+          },
+          {
+            "id": "recommendedAction",
+            "type": "string"
+          },
+          {
+            "id": "rationale",
+            "type": "string"
+          }
+        ]
+      },
+      "outputs": {
+        "output": {
+          "type": "object",
+          "description": "Agent response",
+          "source": "=result.response",
+          "var": "output",
+          "properties": {
+            "content": {
+              "type": "string",
+              "description": "The agent response text"
+            }
+          }
+        },
+        "error": {
+          "type": "object",
+          "description": "Error information if the node fails",
+          "source": "=Error",
+          "var": "error",
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "detail",
+              "category",
+              "status"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Error code as a string"
+              },
+              "message": {
+                "type": "string",
+                "description": "High-level error message"
+              },
+              "detail": {
+                "type": "string",
+                "description": "Detailed error description"
+              },
+              "category": {
+                "type": "string",
+                "description": "Error category"
+              },
+              "status": {
+                "type": "integer",
+                "description": "HTTP status code"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "id": "aiSummaryFallback",
+      "type": "core.action.script",
+      "typeVersion": "1.1",
+      "display": {
+        "label": "AI Summary Unavailable",
+        "icon": "code"
+      },
+      "inputs": {
+        "script": "var e = $vars.aiSummary.error || {};\nvar msg = String(e.message || 'unknown error');\nreturn {\n  summary: 'AI summarization service unavailable (' + msg + '). Manual review is recommended based on the computed risk score and flags.',\n  recommendedAction: 'Manual Review',\n  rationale: 'Automated summarization failed: ' + msg\n};"
+      },
+      "outputs": {
+        "output": {
+          "type": "any",
+          "description": "The return value of the script",
+          "source": "=result.response",
+          "var": "output"
+        },
+        "error": {
+          "type": "object",
+          "description": "Error information if the node fails",
+          "source": "=Error",
+          "var": "error",
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "detail",
+              "category",
+              "status"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Error code as a string"
+              },
+              "message": {
+                "type": "string",
+                "description": "High-level error message"
+              },
+              "detail": {
+                "type": "string",
+                "description": "Detailed error description"
+              },
+              "category": {
+                "type": "string",
+                "description": "Error category"
+              },
+              "status": {
+                "type": "integer",
+                "description": "HTTP status code"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "id": "aiSummaryMerge",
+      "type": "core.action.script",
+      "typeVersion": "1.1",
+      "display": {
+        "label": "Merge AI Summary",
+        "icon": "code"
+      },
+      "inputs": {
+        "script": "var a = $vars.aiSummary.output || $vars.aiSummaryFallback.output || {};\nreturn {\n  summary: a.summary || 'No summary available.',\n  recommendedAction: a.recommendedAction || 'Manual Review',\n  rationale: a.rationale || 'AI summarization did not run; defaulting to manual review.'\n};"
+      },
+      "outputs": {
+        "output": {
+          "type": "any",
+          "description": "The return value of the script",
+          "source": "=result.response",
+          "var": "output"
+        },
+        "error": {
+          "type": "object",
+          "description": "Error information if the node fails",
+          "source": "=Error",
+          "var": "error",
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "detail",
+              "category",
+              "status"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Error code as a string"
+              },
+              "message": {
+                "type": "string",
+                "description": "High-level error message"
+              },
+              "detail": {
+                "type": "string",
+                "description": "Detailed error description"
+              },
+              "category": {
+                "type": "string",
+                "description": "Error category"
+              },
+              "status": {
+                "type": "integer",
+                "description": "HTTP status code"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "id": "riskGate",
+      "type": "core.logic.decision",
+      "typeVersion": "1.2",
+      "display": {
+        "label": "Approval Recommendation",
+        "icon": "trending-up-down"
+      },
+      "inputs": {
+        "expression": "$vars.financialRisk.output.riskTier === 'Low'",
+        "trueLabel": "Low Risk - Auto Approve",
+        "falseLabel": "Needs Human Review"
+      }
+    },
+    {
+      "id": "autoApproveEnd",
+      "type": "core.control.end",
+      "typeVersion": "1.0",
+      "display": {
+        "label": "Auto-Approved",
+        "icon": "circle-check"
+      },
+      "inputs": {},
+      "outputs": {
+        "caseId": {
+          "source": "=js:$vars.intake.output.caseId",
+          "type": "string"
+        },
+        "vendorNameNormalized": {
+          "source": "=js:$vars.intake.output.vendorName",
+          "type": "string"
+        },
+        "riskScore": {
+          "source": "=js:$vars.financialRisk.output.riskScore",
+          "type": "string"
+        },
+        "riskTier": {
+          "source": "=js:$vars.financialRisk.output.riskTier",
+          "type": "string"
+        },
+        "riskFlags": {
+          "source": "=js:$vars.financialRisk.output.riskFactors",
+          "type": "string"
+        },
+        "aiSummary": {
+          "source": "=js:$vars.aiSummaryMerge.output.summary",
+          "type": "string"
+        },
+        "aiRecommendation": {
+          "source": "=js:$vars.aiSummaryMerge.output.recommendedAction",
+          "type": "string"
+        },
+        "aiRationale": {
+          "source": "=js:$vars.aiSummaryMerge.output.rationale",
+          "type": "string"
+        },
+        "finalDecision": {
+          "source": "=js:'Auto-Approved (Low Risk)'",
+          "type": "string"
+        },
+        "reviewerNotes": {
+          "source": "=js:''",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "id": "approvalReview1",
+      "type": "uipath.human-in-the-loop.quick-form",
+      "typeVersion": "1.0",
+      "display": {
+        "label": "Approval Review",
+        "icon": "users"
+      },
+      "inputs": {
+        "title": "Vendor Risk Approval Review",
+        "recipient": {
+          "channels": [
+            "Email",
+            "ActionCenter"
+          ],
+          "connections": {},
+          "assignee": {
+            "type": "group"
+          }
+        },
+        "priority": "Medium",
+        "schema": {
+          "schemaId": "b4e6f1a2-7c3d-4e5f-9a1b-2c3d4e5f6a7b",
+          "fields": [
+            {
+              "id": "vendorname",
+              "label": "Vendor Name",
+              "type": "string",
+              "direction": "input",
+              "binding": "vars.intake.output.vendorName"
+            },
+            {
+              "id": "gstin",
+              "label": "GSTIN",
+              "type": "string",
+              "direction": "input",
+              "binding": "vars.intake.output.gstin"
+            },
+            {
+              "id": "riskscore",
+              "label": "Risk Score",
+              "type": "number",
+              "direction": "input",
+              "binding": "vars.financialRisk.output.riskScore"
+            },
+            {
+              "id": "risktier",
+              "label": "Risk Tier",
+              "type": "string",
+              "direction": "input",
+              "binding": "vars.financialRisk.output.riskTier"
+            },
+            {
+              "id": "airecommendation",
+              "label": "AI Recommendation",
+              "type": "string",
+              "direction": "input",
+              "binding": "vars.aiSummaryMerge.output.recommendedAction"
+            },
+            {
+              "id": "aisummary",
+              "label": "AI Summary",
+              "type": "string",
+              "direction": "input",
+              "binding": "vars.aiSummaryMerge.output.summary"
+            },
+            {
+              "id": "airationale",
+              "label": "AI Rationale",
+              "type": "string",
+              "direction": "input",
+              "binding": "vars.aiSummaryMerge.output.rationale"
+            },
+            {
+              "id": "reviewernotes",
+              "label": "Reviewer Notes",
+              "type": "string",
+              "direction": "output",
+              "variable": "vars.reviewerNotesField",
+              "required": false
+            }
+          ],
+          "outcomes": [
+            {
+              "id": "approve",
+              "name": "Approve",
+              "type": "string",
+              "isPrimary": true,
+              "action": "Continue"
+            },
+            {
+              "id": "reject",
+              "name": "Reject",
+              "type": "string",
+              "isPrimary": false,
+              "action": "Continue"
+            }
+          ]
+        }
+      },
+      "outputs": {
+        "output": {
+          "type": "object",
+          "description": "Task result data",
+          "source": "=result",
+          "var": "output",
+          "properties": {
+            "reviewernotes": {
+              "type": "string"
+            },
+            "Action": {
+              "type": "string",
+              "enum": [
+                "Approve",
+                "Reject"
+              ],
+              "default": "Approve"
+            }
+          }
+        },
+        "status": {
+          "type": "string",
+          "description": "Task completion status (completed, cancelled, timeout)",
+          "source": "=result.Action",
+          "var": "status",
+          "enum": [
+            "Approve",
+            "Reject"
+          ],
+          "default": "Approve"
+        }
+      }
+    },
+    {
+      "id": "approvalOutcome",
+      "type": "core.logic.decision",
+      "typeVersion": "1.2",
+      "display": {
+        "label": "Approved or Rejected",
+        "icon": "trending-up-down"
+      },
+      "inputs": {
+        "expression": "$vars.approvalReview1.status === 'Approve'",
+        "trueLabel": "Approved",
+        "falseLabel": "Rejected"
+      }
+    },
+    {
+      "id": "approvedEnd",
+      "type": "core.control.end",
+      "typeVersion": "1.0",
+      "display": {
+        "label": "Approved",
+        "icon": "circle-check"
+      },
+      "inputs": {},
+      "outputs": {
+        "caseId": {
+          "source": "=js:$vars.intake.output.caseId",
+          "type": "string"
+        },
+        "vendorNameNormalized": {
+          "source": "=js:$vars.intake.output.vendorName",
+          "type": "string"
+        },
+        "riskScore": {
+          "source": "=js:$vars.financialRisk.output.riskScore",
+          "type": "string"
+        },
+        "riskTier": {
+          "source": "=js:$vars.financialRisk.output.riskTier",
+          "type": "string"
+        },
+        "riskFlags": {
+          "source": "=js:$vars.financialRisk.output.riskFactors",
+          "type": "string"
+        },
+        "aiSummary": {
+          "source": "=js:$vars.aiSummaryMerge.output.summary",
+          "type": "string"
+        },
+        "aiRecommendation": {
+          "source": "=js:$vars.aiSummaryMerge.output.recommendedAction",
+          "type": "string"
+        },
+        "aiRationale": {
+          "source": "=js:$vars.aiSummaryMerge.output.rationale",
+          "type": "string"
+        },
+        "finalDecision": {
+          "source": "=js:'Approved (Human Review)'",
+          "type": "string"
+        },
+        "reviewerNotes": {
+          "source": "=js:$vars.approvalReview1.output.reviewernotes",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "id": "rejectedEnd",
+      "type": "core.control.end",
+      "typeVersion": "1.0",
+      "display": {
+        "label": "Rejected",
+        "icon": "circle-check"
+      },
+      "inputs": {},
+      "outputs": {
+        "caseId": {
+          "source": "=js:$vars.intake.output.caseId",
+          "type": "string"
+        },
+        "vendorNameNormalized": {
+          "source": "=js:$vars.intake.output.vendorName",
+          "type": "string"
+        },
+        "riskScore": {
+          "source": "=js:$vars.financialRisk.output.riskScore",
+          "type": "string"
+        },
+        "riskTier": {
+          "source": "=js:$vars.financialRisk.output.riskTier",
+          "type": "string"
+        },
+        "riskFlags": {
+          "source": "=js:$vars.financialRisk.output.riskFactors",
+          "type": "string"
+        },
+        "aiSummary": {
+          "source": "=js:$vars.aiSummaryMerge.output.summary",
+          "type": "string"
+        },
+        "aiRecommendation": {
+          "source": "=js:$vars.aiSummaryMerge.output.recommendedAction",
+          "type": "string"
+        },
+        "aiRationale": {
+          "source": "=js:$vars.aiSummaryMerge.output.rationale",
+          "type": "string"
+        },
+        "finalDecision": {
+          "source": "=js:'Rejected (Human Review)'",
+          "type": "string"
+        },
+        "reviewerNotes": {
+          "source": "=js:$vars.approvalReview1.output.reviewernotes",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "id": "intake",
+      "type": "core.action.script",
+      "typeVersion": "1.1",
+      "display": {
+        "label": "New Vendor Intake",
+        "icon": "code"
+      },
+      "inputs": {
+        "script": "var t = $vars.start.output || {};\nvar name = String(t.vendorName == null ? '' : t.vendorName).trim();\nvar gstin = String(t.gstin == null ? '' : t.gstin).toUpperCase().replace(/[^0-9A-Z]/g, '');\nvar site = String(t.vendorWebsite == null ? '' : t.vendorWebsite).trim();\nvar category = String(t.vendorCategory == null ? '' : t.vendorCategory).trim();\nif (!category) { category = 'General'; }\nvar spend = Number(t.annualSpendInr);\nif (!spend || spend < 0) { spend = 0; }\nvar contact = String(t.contactEmail == null ? '' : t.contactEmail).trim();\n\nvar errors = [];\nif (!name) { errors.push('vendorName is required'); }\n\n// GSTIN structural check plus the official mod-36 checksum digit\nvar CODES = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';\nvar formatOk = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/.test(gstin);\nvar checksumOk = false;\nif (formatOk) {\n  var sum = 0;\n  var bad = false;\n  for (var i = 0; i < 14; i++) {\n    var code = CODES.indexOf(gstin.charAt(i));\n    if (code < 0) { bad = true; break; }\n    var product = code * (i % 2 === 0 ? 1 : 2);\n    sum += Math.floor(product / 36) + (product % 36);\n  }\n  if (!bad) { checksumOk = CODES.charAt((36 - (sum % 36)) % 36) === gstin.charAt(14); }\n}\nif (!gstin) { errors.push('gstin is required'); }\nelse if (!formatOk) { errors.push('gstin is not a valid 15-character GSTIN'); }\nelse if (!checksumOk) { errors.push('gstin checksum digit does not match'); }\n\nvar STATES = { '01': 'Jammu and Kashmir', '02': 'Himachal Pradesh', '03': 'Punjab', '04': 'Chandigarh', '05': 'Uttarakhand', '06': 'Haryana', '07': 'Delhi', '08': 'Rajasthan', '09': 'Uttar Pradesh', '10': 'Bihar', '11': 'Sikkim', '12': 'Arunachal Pradesh', '13': 'Nagaland', '14': 'Manipur', '15': 'Mizoram', '16': 'Tripura', '17': 'Meghalaya', '18': 'Assam', '19': 'West Bengal', '20': 'Jharkhand', '21': 'Odisha', '22': 'Chhattisgarh', '23': 'Madhya Pradesh', '24': 'Gujarat', '26': 'Dadra and Nagar Haveli and Daman and Diu', '27': 'Maharashtra', '29': 'Karnataka', '30': 'Goa', '31': 'Lakshadweep', '32': 'Kerala', '33': 'Tamil Nadu', '34': 'Puducherry', '35': 'Andaman and Nicobar Islands', '36': 'Telangana', '37': 'Andhra Pradesh', '38': 'Ladakh', '97': 'Other Territory' };\nvar stateCode = gstin.length >= 2 ? gstin.substring(0, 2) : '';\n\nvar websiteUrl = site;\nwhile (websiteUrl.charAt(0) === '/') { websiteUrl = websiteUrl.substring(1); }\nvar lowerSite = websiteUrl.toLowerCase();\nif (websiteUrl && lowerSite.indexOf('http://') !== 0 && lowerSite.indexOf('https://') !== 0) { websiteUrl = 'https://' + websiteUrl; }\n\nvar ADVERSE = 'fraud OR scam OR lawsuit OR litigation OR probe OR investigation OR raid OR arrest OR insolvency OR bankruptcy OR default OR penalty OR fined OR sanction OR misconduct OR embezzlement OR laundering OR blacklisted';\nvar cleanName = name.split('\\\"').join('');\n\nreturn {\n  caseId: 'AVRA-' + Date.now().toString(36).toUpperCase() + '-' + Math.floor(Math.random() * 46656).toString(36).toUpperCase(),\n  vendorName: name,\n  gstin: gstin,\n  gstinFormatValid: formatOk,\n  gstinChecksumValid: checksumOk,\n  pan: formatOk ? gstin.substring(2, 12) : '',\n  stateCode: stateCode,\n  stateName: STATES[stateCode] || 'Unknown',\n  websiteUrl: websiteUrl,\n  websiteProvided: websiteUrl.length > 0,\n  vendorCategory: category,\n  annualSpendInr: spend,\n  contactEmail: contact,\n  newsQuery: '\\\"' + cleanName + '\\\" (' + ADVERSE + ')',\n  intakeErrors: errors,\n  intakeValid: errors.length === 0\n};"
+      },
+      "outputs": {
+        "output": {
+          "type": "any",
+          "description": "The return value of the script",
+          "source": "=result.response",
+          "var": "output"
+        },
+        "error": {
+          "type": "object",
+          "description": "Error information if the node fails",
+          "source": "=Error",
+          "var": "error",
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "detail",
+              "category",
+              "status"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Error code as a string"
+              },
+              "message": {
+                "type": "string",
+                "description": "High-level error message"
+              },
+              "detail": {
+                "type": "string",
+                "description": "Detailed error description"
+              },
+              "category": {
+                "type": "string",
+                "description": "Error category"
+              },
+              "status": {
+                "type": "integer",
+                "description": "HTTP status code"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "id": "gstParse",
+      "type": "core.action.script",
+      "typeVersion": "1.1",
+      "display": {
+        "label": "Score GST Result",
+        "icon": "code"
+      },
+      "inputs": {
+        "script": "var res = $vars.gstVerification1.output || {};\nvar body = res.body;\nif (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { body = null; } }\nif (!body) { body = {}; }\nvar status = Number(res.code || res.statusCode || 0);\nvar info = body.taxpayerInfo || null;\nvar apiError = body.error === true || (!info && status >= 400);\n\nvar gstStatus = (info && info.sts) ? String(info.sts) : 'UNKNOWN';\nvar legalName = (info && info.lgnm) ? String(info.lgnm) : '';\nvar tradeName = (info && info.tradeNam) ? String(info.tradeNam) : '';\nvar regDate = (info && info.rgdt) ? String(info.rgdt) : '';\nvar constitution = (info && info.ctb) ? String(info.ctb) : '';\nvar addr = (info && info.pradr && info.pradr.adr) ? String(info.pradr.adr) : '';\nvar nba = (info && info.nba && info.nba.length) ? info.nba.join(', ') : '';\n\nvar verified = !apiError && !!info;\nvar active = verified && gstStatus.toLowerCase() === 'active';\n\n// Registration vintage from the dd/mm/yyyy value the registry returns\nvar yearsRegistered = -1;\nvar nowYear = 0;\nvar nowMonth = 0;\ntry { var d = new Date(); nowYear = d.getFullYear(); nowMonth = d.getMonth() + 1; } catch (e) { nowYear = 0; }\nif (nowYear > 0 && regDate.indexOf('/') > 0) {\n  var parts = regDate.split('/');\n  if (parts.length === 3) {\n    var ry = Number(parts[2]);\n    var rm = Number(parts[1]);\n    if (ry > 1900) { yearsRegistered = (nowYear - ry) + ((nowMonth - rm) / 12); }\n  }\n}\n\nvar points = 0;\nvar flags = [];\nif (apiError || !verified) {\n  points = 30;\n  flags.push('GSTIN could not be verified against the GST registry');\n} else if (!active) {\n  points = 40;\n  flags.push('GST registration status is ' + gstStatus + ' (not Active)');\n} else {\n  if (yearsRegistered >= 0 && yearsRegistered < 1) { points += 18; flags.push('GST registration is less than 1 year old'); }\n  else if (yearsRegistered >= 1 && yearsRegistered < 3) { points += 10; flags.push('GST registration is less than 3 years old'); }\n}\n\nif (verified) {\n  var vn = String(($vars.intake.output.vendorName || '')).toLowerCase();\n  var rn = (legalName + ' ' + tradeName).toLowerCase();\n  var toks = vn.split(' ').filter(function (w) { return w.length > 2; });\n  var hits = 0;\n  for (var k = 0; k < toks.length; k++) { if (rn.indexOf(toks[k]) >= 0) { hits++; } }\n  var ratio = toks.length > 0 ? (hits / toks.length) : 1;\n  if (ratio < 0.5) { points += 6; flags.push('Submitted vendor name does not match the GST registered name (' + legalName + ')'); }\n}\nif ($vars.intake.output.gstinChecksumValid !== true) { points += 5; flags.push('GSTIN checksum is invalid'); }\nif (points > 40) { points = 40; }\n\nreturn {\n  available: true,\n  verified: verified,\n  active: active,\n  gstStatus: gstStatus,\n  legalName: legalName,\n  tradeName: tradeName,\n  registrationDate: regDate,\n  yearsRegistered: yearsRegistered,\n  constitution: constitution,\n  address: addr,\n  natureOfBusiness: nba,\n  stateName: $vars.intake.output.stateName || 'Unknown',\n  points: points,\n  flags: flags,\n  note: ''\n};"
+      },
+      "outputs": {
+        "output": {
+          "type": "any",
+          "description": "The return value of the script",
+          "source": "=result.response",
+          "var": "output"
+        },
+        "error": {
+          "type": "object",
+          "description": "Error information if the node fails",
+          "source": "=Error",
+          "var": "error",
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "detail",
+              "category",
+              "status"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Error code as a string"
+              },
+              "message": {
+                "type": "string",
+                "description": "High-level error message"
+              },
+              "detail": {
+                "type": "string",
+                "description": "Detailed error description"
+              },
+              "category": {
+                "type": "string",
+                "description": "Error category"
+              },
+              "status": {
+                "type": "integer",
+                "description": "HTTP status code"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "id": "gstFallback",
+      "type": "core.action.script",
+      "typeVersion": "1.1",
+      "display": {
+        "label": "GST Check Unavailable",
+        "icon": "code"
+      },
+      "inputs": {
+        "script": "var e = $vars.gstVerification1.error || {};\nvar msg = String(e.message || 'unknown error');\nreturn {\n  available: false,\n  verified: false,\n  active: false,\n  gstStatus: 'UNAVAILABLE',\n  legalName: '',\n  tradeName: '',\n  registrationDate: '',\n  yearsRegistered: -1,\n  constitution: '',\n  address: '',\n  natureOfBusiness: '',\n  stateName: $vars.intake.output.stateName || 'Unknown',\n  points: 30,\n  flags: ['GST verification service unavailable: ' + msg],\n  note: msg\n};"
+      },
+      "outputs": {
+        "output": {
+          "type": "any",
+          "description": "The return value of the script",
+          "source": "=result.response",
+          "var": "output"
+        },
+        "error": {
+          "type": "object",
+          "description": "Error information if the node fails",
+          "source": "=Error",
+          "var": "error",
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "detail",
+              "category",
+              "status"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Error code as a string"
+              },
+              "message": {
+                "type": "string",
+                "description": "High-level error message"
+              },
+              "detail": {
+                "type": "string",
+                "description": "Detailed error description"
+              },
+              "category": {
+                "type": "string",
+                "description": "Error category"
+              },
+              "status": {
+                "type": "integer",
+                "description": "HTTP status code"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "id": "webParse",
+      "type": "core.action.script",
+      "typeVersion": "1.1",
+      "display": {
+        "label": "Score Website Result",
+        "icon": "code"
+      },
+      "inputs": {
+        "script": "var res = $vars.websiteCheck1.output || {};\nvar status = Number(res.code || res.statusCode || 0);\nvar raw = res.body;\nvar html = '';\nif (typeof raw === 'string') { html = raw; }\nelse if (raw) { try { html = JSON.stringify(raw); } catch (e) { html = ''; } }\n\nvar url = $vars.intake.output.websiteUrl || '';\nvar reachable = status >= 200 && status < 400;\nvar secure = url.toLowerCase().indexOf('https://') === 0;\nvar lower = html.toLowerCase();\n\nvar signals = 0;\nif (lower.indexOf('contact') >= 0) { signals++; }\nif (lower.indexOf('about') >= 0) { signals++; }\nif (lower.indexOf('privacy') >= 0) { signals++; }\nif (lower.indexOf('terms') >= 0) { signals++; }\nvar contentLength = html.length;\n\nvar points = 0;\nvar flags = [];\nif (!url) {\n  points = 18;\n  flags.push('No vendor website was supplied');\n} else if (!reachable) {\n  points = 16;\n  flags.push('Vendor website returned HTTP ' + status);\n} else {\n  if (!secure) { points += 6; flags.push('Vendor website does not use HTTPS'); }\n  if (contentLength < 500) { points += 6; flags.push('Vendor website returned minimal content'); }\n  if (signals <= 1) { points += 4; flags.push('Vendor website lacks standard company pages (about / contact / privacy / terms)'); }\n}\nif (points > 20) { points = 20; }\n\nreturn {\n  available: true,\n  reachable: reachable,\n  statusCode: status,\n  url: url,\n  secure: secure,\n  contentLength: contentLength,\n  trustSignals: signals,\n  points: points,\n  flags: flags\n};"
+      },
+      "outputs": {
+        "output": {
+          "type": "any",
+          "description": "The return value of the script",
+          "source": "=result.response",
+          "var": "output"
+        },
+        "error": {
+          "type": "object",
+          "description": "Error information if the node fails",
+          "source": "=Error",
+          "var": "error",
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "detail",
+              "category",
+              "status"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Error code as a string"
+              },
+              "message": {
+                "type": "string",
+                "description": "High-level error message"
+              },
+              "detail": {
+                "type": "string",
+                "description": "Detailed error description"
+              },
+              "category": {
+                "type": "string",
+                "description": "Error category"
+              },
+              "status": {
+                "type": "integer",
+                "description": "HTTP status code"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "id": "webFallback",
+      "type": "core.action.script",
+      "typeVersion": "1.1",
+      "display": {
+        "label": "Website Unreachable",
+        "icon": "code"
+      },
+      "inputs": {
+        "script": "var e = $vars.websiteCheck1.error || {};\nvar msg = String(e.message || 'unknown error');\nvar url = $vars.intake.output.websiteUrl || '';\nreturn {\n  available: false,\n  reachable: false,\n  statusCode: 0,\n  url: url,\n  secure: false,\n  contentLength: 0,\n  trustSignals: 0,\n  points: url ? 16 : 18,\n  flags: [url ? ('Vendor website unreachable: ' + msg) : 'No vendor website was supplied']\n};"
+      },
+      "outputs": {
+        "output": {
+          "type": "any",
+          "description": "The return value of the script",
+          "source": "=result.response",
+          "var": "output"
+        },
+        "error": {
+          "type": "object",
+          "description": "Error information if the node fails",
+          "source": "=Error",
+          "var": "error",
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "detail",
+              "category",
+              "status"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Error code as a string"
+              },
+              "message": {
+                "type": "string",
+                "description": "High-level error message"
+              },
+              "detail": {
+                "type": "string",
+                "description": "Detailed error description"
+              },
+              "category": {
+                "type": "string",
+                "description": "Error category"
+              },
+              "status": {
+                "type": "integer",
+                "description": "HTTP status code"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "id": "newsParse",
+      "type": "core.action.script",
+      "typeVersion": "1.1",
+      "display": {
+        "label": "Score Adverse Media",
+        "icon": "code"
+      },
+      "inputs": {
+        "script": "var res = $vars.newsSearch1.output || {};\nvar body = res.body;\nif (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { body = null; } }\nif (!body) { body = {}; }\nvar articles = body.articles || [];\n\nvar HIGH = ['fraud', 'scam', 'embezzle', 'launder', 'arrest', 'raid', 'insolven', 'bankrupt', 'blacklist', 'sanction'];\nvar MED = ['lawsuit', 'litigation', 'probe', 'investigation', 'default', 'penalty', 'fined', 'misconduct', 'dispute', 'notice'];\n\nvar hits = [];\nvar highCount = 0;\nvar medCount = 0;\nvar limit = articles.length > 40 ? 40 : articles.length;\nfor (var i = 0; i < limit; i++) {\n  var a = articles[i] || {};\n  var title = String(a.title || '');\n  var tl = title.toLowerCase();\n  var sev = '';\n  for (var h = 0; h < HIGH.length; h++) { if (tl.indexOf(HIGH[h]) >= 0) { sev = 'HIGH'; break; } }\n  if (!sev) { for (var m = 0; m < MED.length; m++) { if (tl.indexOf(MED[m]) >= 0) { sev = 'MEDIUM'; break; } } }\n  if (sev) {\n    if (sev === 'HIGH') { highCount++; } else { medCount++; }\n    if (hits.length < 10) {\n      hits.push({ severity: sev, title: title, url: String(a.url || ''), domain: String(a.domain || ''), seenDate: String(a.seendate || '') });\n    }\n  }\n}\n\nvar points = (highCount * 8) + (medCount * 3);\nif (points > 25) { points = 25; }\n\nvar flags = [];\nif (highCount > 0) { flags.push(highCount + ' high-severity adverse media article(s) found'); }\nif (medCount > 0) { flags.push(medCount + ' moderate adverse media article(s) found'); }\nif (highCount === 0 && medCount === 0) { flags.push('No adverse media found in the screening window'); }\n\nreturn {\n  available: true,\n  articlesScanned: articles.length,\n  adverseHigh: highCount,\n  adverseMedium: medCount,\n  topHits: hits,\n  points: points,\n  flags: flags\n};"
+      },
+      "outputs": {
+        "output": {
+          "type": "any",
+          "description": "The return value of the script",
+          "source": "=result.response",
+          "var": "output"
+        },
+        "error": {
+          "type": "object",
+          "description": "Error information if the node fails",
+          "source": "=Error",
+          "var": "error",
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "detail",
+              "category",
+              "status"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Error code as a string"
+              },
+              "message": {
+                "type": "string",
+                "description": "High-level error message"
+              },
+              "detail": {
+                "type": "string",
+                "description": "Detailed error description"
+              },
+              "category": {
+                "type": "string",
+                "description": "Error category"
+              },
+              "status": {
+                "type": "integer",
+                "description": "HTTP status code"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "id": "newsFallback",
+      "type": "core.action.script",
+      "typeVersion": "1.1",
+      "display": {
+        "label": "News Screening Unavailable",
+        "icon": "code"
+      },
+      "inputs": {
+        "script": "var e = $vars.newsSearch1.error || {};\nvar msg = String(e.message || 'unknown error');\nreturn {\n  available: false,\n  articlesScanned: 0,\n  adverseHigh: 0,\n  adverseMedium: 0,\n  topHits: [],\n  points: 8,\n  flags: ['Adverse media screening unavailable: ' + msg]\n};"
+      },
+      "outputs": {
+        "output": {
+          "type": "any",
+          "description": "The return value of the script",
+          "source": "=result.response",
+          "var": "output"
+        },
+        "error": {
+          "type": "object",
+          "description": "Error information if the node fails",
+          "source": "=Error",
+          "var": "error",
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "detail",
+              "category",
+              "status"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Error code as a string"
+              },
+              "message": {
+                "type": "string",
+                "description": "High-level error message"
+              },
+              "detail": {
+                "type": "string",
+                "description": "Detailed error description"
+              },
+              "category": {
+                "type": "string",
+                "description": "Error category"
+              },
+              "status": {
+                "type": "integer",
+                "description": "HTTP status code"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "id": "start",
+      "type": "core.trigger.manual",
+      "typeVersion": "1.0",
+      "display": {
+        "label": "Manual trigger",
+        "icon": "play"
+      },
+      "inputs": {
+        "entryPointId": "8fc9086e-2176-4f0e-945f-e7391bc28ed5",
+        "isDefaultEntryPoint": true
+      },
+      "outputs": {
+        "output": {
+          "type": "object",
+          "description": "Data passed when manually triggering the process.",
+          "source": "null",
+          "var": "output"
+        }
+      }
+    },
+    {
+      "id": "gstVerification1",
+      "type": "core.action.http.v2",
+      "typeVersion": "2.3",
+      "display": {
+        "label": "GST Verification",
+        "subLabel": "",
+        "icon": "https://cloud.uipath.com/elements_/scaleunit_/58cb4f17-4581-4130-a2ae-52448b37dc03/v3/element/elements/uipath-uipath-http/image"
+      },
+      "inputs": {
+        "branches": [],
+        "timeout": "PT2M",
+        "retryCount": 2,
+        "errorHandlingEnabled": true,
+        "detail": {
+          "connector": "uipath-uipath-http",
+          "connectionId": "ImplicitConnection",
+          "connectionResourceId": null,
+          "connectionFolderKey": null,
+          "method": "POST",
+          "endpoint": "/http-request",
+          "bodyParameters": {
+            "authentication": "manual",
+            "method": "GET",
+            "url": "https://appyflow.in/api/verifyGST",
+            "query": {
+              "gstNo": "=js:$vars.intake.output.gstin",
+              "key_secret": "=js:$vars.appyflowApiKey"
+            }
+          },
+          "objectName": "http-request",
+          "configuration": "=jsonString:{\"essentialConfiguration\":{\"connectorVersion\":\"1.4.44\",\"customFieldsRequestDetails\":null,\"instanceParameters\":{\"connectorKey\":\"uipath-uipath-http\",\"objectName\":\"http-request\",\"httpMethod\":\"POST\",\"activityType\":\"Curated\",\"version\":\"1.0.0\"},\"objectName\":\"http-request\",\"operation\":\"create\",\"packageVersion\":\"1.0.0\",\"httpMethod\":\"POST\",\"path\":\"/http-request\",\"unifiedTypesCompatible\":true,\"savedJitInputFieldId\":\"in_http-request\"},\"optionalConfiguration\":{\"_textBlocks\":[],\"objectActions\":[],\"connectorName\":\"HTTP\",\"maxPageSize\":100,\"jobArguments\":null,\"isAutopilotInvalidConfig\":false,\"additionalHeaders\":null,\"cachedLookupValues\":[],\"cachedBrowserItems\":[],\"cachedPropertyMappings\":[],\"primaryKeys\":[],\"objectDisplayName\":\"HTTP Request\",\"eventMode\":null,\"eventOperation\":null,\"hasBreakingChanges\":false,\"fieldsContainer\":{\"outputTypeDefinition\":\"{\\\"body\\\":object;\\\"code\\\":number;\\\"method\\\":string;\\\"rawStringBody\\\":string;\\\"request\\\":{\\\"headers\\\":object;\\\"methodType\\\":string;\\\"query\\\":object;\\\"type\\\":string;\\\"url\\\":string}}\",\"outputJsonSchema\":{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"method\":{\"title\":\"Method\",\"type\":\"string\",\"description\":\"Specifies the HTTP method to be used for the request.\"},\"body\":{\"title\":\"Body\",\"$ref\":\"#/definitions/body\"},\"code\":{\"title\":\"Code\",\"type\":\"integer\",\"description\":\"The Code\"},\"rawStringBody\":{\"title\":\"Raw body\",\"type\":\"string\",\"description\":\"The Raw string body\"},\"request\":{\"title\":\"Request\",\"$ref\":\"#/definitions/request\"}},\"definitions\":{\"body\":{\"type\":\"object\",\"properties\":{}},\"request\":{\"type\":\"object\",\"properties\":{\"type\":{\"title\":\"Request type\",\"type\":\"string\",\"description\":\"The Request type\"},\"url\":{\"title\":\"Request url\",\"type\":\"string\",\"description\":\"The Request url\"},\"methodType\":{\"title\":\"Method\",\"type\":\"string\",\"description\":\"The Request method type\"}}}}},\"hasFileOutput\":false,\"populateOutputFields\":true,\"inputFields\":[{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"authentication\",\"name\":\"authentication\",\"displayName\":\"Authentication\",\"description\":\"Authentication\",\"type\":\"string\",\"sortOrder\":1,\"defaultValue\":\"manual\",\"primaryKey\":false,\"enum\":[{\"name\":\"Manual authentication\",\"value\":\"manual\",\"description\":\"Provide authentication details directly in the request\"},{\"name\":\"Connector based authentication\",\"value\":\"connector\",\"description\":\"Use authentication details from a configured connector\"}],\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":true,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"targetConnector\",\"name\":\"targetConnector\",\"displayName\":\"Connector\",\"description\":\"Select a connector\",\"type\":\"string\",\"sortOrder\":2,\"primaryKey\":false,\"lookup\":{\"objectName\":\"connectors\",\"lookupNames\":[\"name\"],\"lookupValue\":\"key\",\"path\":\"/Connectors?hasHttpRequest=true\",\"orderBy\":\"NONE\",\"defaultLookupValues\":[{\"name\":\"HTTP\",\"key\":\"uipath-uipath-http\",\"priority\":1,\"isDefault\":true,\"description\":\"UiPath HTTP connector for general API requests\"}]},\"design\":{\"component\":\"Connectors\",\"loadByDefault\":true,\"isMultiSelect\":false,\"enableUserOverride\":false,\"displayPattern\":\"{name}\",\"isHidden\":false,\"fieldActions\":[{\"actionType\":\"show\",\"priorityOrder\":1,\"rules\":[{\"type\":\"field\",\"refFieldName\":\"authentication\",\"refFieldValues\":[\"connector\"],\"isCleared\":false,\"isVariable\":false,\"isWorkflowExpression\":true}]},{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"authentication\",\"refFieldValues\":[\"manual\"],\"isCleared\":true,\"isVariable\":false}]},{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"authentication\",\"isCleared\":true,\"isVariable\":false}]}],\"position\":\"primary\",\"solutionResourceKind\":\"connector\"},\"fieldActions\":[{\"actionType\":\"show\",\"priorityOrder\":1,\"rules\":[{\"type\":\"field\",\"refFieldName\":\"authentication\",\"refFieldValues\":[\"connector\"],\"isCleared\":false,\"isVariable\":false,\"isWorkflowExpression\":true}]},{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"authentication\",\"refFieldValues\":[\"manual\"],\"isCleared\":true,\"isVariable\":false}]},{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"authentication\",\"isCleared\":true,\"isVariable\":false}]}],\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":true,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"connection\",\"name\":\"connection\",\"displayName\":\"Connection\",\"description\":\"Connections\",\"type\":\"string\",\"sortOrder\":3,\"primaryKey\":false,\"design\":{\"component\":\"Connections\",\"loadByDefault\":true,\"isMultiSelect\":false,\"enableUserOverride\":false,\"isHidden\":false,\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"authentication\",\"refFieldValues\":[\"manual\"],\"isCleared\":true,\"isVariable\":false}]},{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"authentication\",\"refFieldValues\":[\"connector\"],\"isCleared\":true,\"isVariable\":false},{\"type\":\"field\",\"refFieldName\":\"targetConnector\",\"isCleared\":true,\"isVariable\":false}]},{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"authentication\",\"isCleared\":true,\"isVariable\":false}]},{\"actionType\":\"show\",\"priorityOrder\":1,\"rules\":[{\"type\":\"field\",\"refFieldName\":\"authentication\",\"refFieldValues\":[\"connector\"],\"isCleared\":true,\"isVariable\":false},{\"type\":\"field\",\"refFieldName\":\"targetConnector\",\"refFieldValues\":[\"*\"],\"isCleared\":true,\"isVariable\":false}]}],\"position\":\"primary\",\"solutionResourceKind\":\"connection\"},\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"authentication\",\"refFieldValues\":[\"manual\"],\"isCleared\":true,\"isVariable\":false}]},{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"authentication\",\"refFieldValues\":[\"connector\"],\"isCleared\":true,\"isVariable\":false},{\"type\":\"field\",\"refFieldName\":\"targetConnector\",\"isCleared\":true,\"isVariable\":false}]},{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"authentication\",\"isCleared\":true,\"isVariable\":false}]},{\"actionType\":\"show\",\"priorityOrder\":1,\"rules\":[{\"type\":\"field\",\"refFieldName\":\"authentication\",\"refFieldValues\":[\"connector\"],\"isCleared\":true,\"isVariable\":false},{\"type\":\"field\",\"refFieldName\":\"targetConnector\",\"refFieldValues\":[\"*\"],\"isCleared\":true,\"isVariable\":false}]},{\"rules\":[{\"refFieldName\":\"targetConnector\",\"refFieldValues\":[\"*\"],\"isCleared\":false,\"isConstantValue\":false,\"isWorkflowExpression\":false}],\"actionType\":\"grabValue\",\"groupNames\":[],\"messages\":null}],\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"method\",\"name\":\"method\",\"displayName\":\"Method\",\"description\":\"Specifies the HTTP method to be used for the request.\",\"type\":\"string\",\"sortOrder\":4,\"defaultValue\":\"GET\",\"primaryKey\":false,\"enum\":[{\"name\":\"GET\",\"value\":\"GET\"},{\"name\":\"POST\",\"value\":\"POST\"},{\"name\":\"PUT\",\"value\":\"PUT\"},{\"name\":\"PATCH\",\"value\":\"PATCH\"},{\"name\":\"DELETE\",\"value\":\"DELETE\"},{\"name\":\"OPTIONS\",\"value\":\"OPTIONS\"},{\"name\":\"HEAD\",\"value\":\"HEAD\"}],\"design\":{\"loadByDefault\":true,\"isMultiSelect\":false,\"enableUserOverride\":false,\"isHidden\":false,\"position\":\"primary\"},\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":true,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"url\",\"name\":\"url\",\"displayName\":\"URL\",\"description\":\"The web address where the HTTP request is sent.\",\"type\":\"string\",\"sortOrder\":5,\"primaryKey\":false,\"design\":{\"loadByDefault\":false,\"isMultiSelect\":false,\"enableUserOverride\":false,\"isHidden\":false,\"fieldActions\":[{\"actionType\":\"show\",\"priorityOrder\":1,\"rules\":[{\"type\":\"field\",\"refFieldName\":\"authentication\",\"refFieldValues\":[\"manual\"],\"isCleared\":false,\"isVariable\":false,\"isWorkflowExpression\":true}]},{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"authentication\",\"refFieldValues\":[\"connector\"],\"isCleared\":true,\"isVariable\":false}]}],\"position\":\"primary\"},\"fieldActions\":[{\"actionType\":\"show\",\"priorityOrder\":1,\"rules\":[{\"type\":\"field\",\"refFieldName\":\"authentication\",\"refFieldValues\":[\"manual\"],\"isCleared\":false,\"isVariable\":false,\"isWorkflowExpression\":true}]},{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"authentication\",\"refFieldValues\":[\"connector\"],\"isCleared\":true,\"isVariable\":false}]}],\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"path\",\"name\":\"path\",\"displayName\":\"Path\",\"description\":\"The endpoint path for the REST API request.\",\"type\":\"string\",\"sortOrder\":5,\"primaryKey\":false,\"design\":{\"loadByDefault\":false,\"isMultiSelect\":false,\"enableUserOverride\":false,\"isHidden\":false,\"fieldActions\":[{\"actionType\":\"show\",\"priorityOrder\":1,\"rules\":[{\"type\":\"field\",\"refFieldName\":\"authentication\",\"refFieldValues\":[\"connector\"],\"isCleared\":false,\"isVariable\":false,\"isWorkflowExpression\":true}]},{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"authentication\",\"refFieldValues\":[\"manual\"],\"isCleared\":true,\"isVariable\":false}]}],\"position\":\"primary\"},\"fieldActions\":[{\"actionType\":\"show\",\"priorityOrder\":1,\"rules\":[{\"type\":\"field\",\"refFieldName\":\"authentication\",\"refFieldValues\":[\"connector\"],\"isCleared\":false,\"isVariable\":false,\"isWorkflowExpression\":true}]},{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"authentication\",\"refFieldValues\":[\"manual\"],\"isCleared\":true,\"isVariable\":false}]}],\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"headers\",\"name\":\"headers\",\"displayName\":\"Headers\",\"description\":\"Headers\",\"type\":\"object\",\"sortOrder\":6,\"primaryKey\":false,\"design\":{\"component\":\"Dictionary\",\"loadByDefault\":false,\"isMultiSelect\":false,\"enableUserOverride\":false,\"isHidden\":false,\"position\":\"primary\",\"dictionaryWidget\":{\"windowTitle\":\"\",\"windowDescription\":\"\",\"columnKeyTitle\":\"\",\"columnKeyDescription\":\"\",\"columnKeyHint\":\"\",\"columnValueTitle\":\"\",\"columnValueDescription\":\"\",\"columnValueHint\":\"\"}},\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":true,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"Object\",\"assemblyQualifiedName\":\"Object\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"query\",\"name\":\"query\",\"displayName\":\"Query parameters\",\"description\":\"Query parameters\",\"type\":\"object\",\"sortOrder\":7,\"primaryKey\":false,\"design\":{\"component\":\"Dictionary\",\"loadByDefault\":false,\"isMultiSelect\":false,\"enableUserOverride\":false,\"isHidden\":false,\"position\":\"primary\",\"dictionaryWidget\":{\"windowTitle\":\"\",\"windowDescription\":\"\",\"columnKeyTitle\":\"\",\"columnKeyDescription\":\"\",\"columnKeyHint\":\"\",\"columnValueTitle\":\"\",\"columnValueDescription\":\"\",\"columnValueHint\":\"\"}},\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":true,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"Object\",\"assemblyQualifiedName\":\"Object\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"body\",\"name\":\"body\",\"displayName\":\"Body\",\"description\":\"Contains the data to be sent with the HTTP request.\",\"type\":\"object\",\"sortOrder\":8,\"primaryKey\":false,\"design\":{\"loadByDefault\":false,\"isMultiSelect\":false,\"enableUserOverride\":false,\"isHidden\":false,\"fieldActions\":[{\"actionType\":\"show\",\"priorityOrder\":1,\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PATCH\",\"PUT\"],\"isCleared\":false,\"isVariable\":false,\"isWorkflowExpression\":true}]},{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\",\"HEAD\",\"OPTIONS\",\"DELETE\"],\"isCleared\":true,\"isVariable\":false,\"isWorkflowExpression\":true}]}],\"position\":\"primary\"},\"fieldActions\":[{\"actionType\":\"show\",\"priorityOrder\":1,\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PATCH\",\"PUT\"],\"isCleared\":false,\"isVariable\":false,\"isWorkflowExpression\":true}]},{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\",\"HEAD\",\"OPTIONS\",\"DELETE\"],\"isCleared\":true,\"isVariable\":false,\"isWorkflowExpression\":true}]}],\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"Object\",\"assemblyQualifiedName\":\"Object\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null}],\"outputFields\":[{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"http-request\",\"name\":\"http-request\",\"displayName\":\"HTTP Request\",\"description\":\"\",\"type\":\"Generatedhttp-request\",\"sortOrder\":null,\"format\":null,\"mask\":null,\"defaultValue\":null,\"primaryKey\":false,\"lookup\":null,\"enum\":null,\"design\":null,\"fieldActions\":null,\"searchable\":false,\"searchableOperators\":null,\"searchableNames\":null,\"searchableJoins\":null,\"required\":false,\"request\":false,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"output\",\"onCanvas\":null,\"isJitField\":true,\"isFieldActionParent\":false,\"isMainResponseField\":true,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"Object\",\"assemblyQualifiedName\":\"Object\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null}],\"jitTypeNeedsRefresh\":false,\"jitInputField\":{\"typeScriptDefinition\":\"{\\\"authentication\\\":string;\\\"body\\\":object;\\\"connection\\\":string;\\\"headers\\\":object;\\\"method\\\":string;\\\"path\\\":string;\\\"query\\\":object;\\\"targetConnector\\\":string;\\\"url\\\":string}\",\"useUrlInput\":false,\"id\":\"in_http-request\",\"name\":\"http-request\",\"displayName\":\"HTTP Request\",\"description\":\"HTTP Request input object\",\"type\":\"Generatedhttp-request\",\"sortOrder\":null,\"format\":null,\"mask\":null,\"defaultValue\":\"{\\n  \\\"authentication\\\": null,\\n  \\\"body\\\": null,\\n  \\\"connection\\\": null,\\n  \\\"headers\\\": null,\\n  \\\"method\\\": null,\\n  \\\"path\\\": null,\\n  \\\"query\\\": null,\\n  \\\"targetConnector\\\": null,\\n  \\\"url\\\": null\\n}\",\"primaryKey\":false,\"lookup\":null,\"enum\":null,\"design\":null,\"fieldActions\":null,\"searchable\":false,\"searchableOperators\":null,\"searchableNames\":null,\"searchableJoins\":null,\"required\":true,\"request\":false,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"jitObjectInput\",\"onCanvas\":null,\"isJitField\":true,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"Object\",\"assemblyQualifiedName\":\"Object\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},\"inputMode\":null,\"searchableFields\":[],\"hasUnifiedTypes\":true,\"jitTypeHash\":null}}}",
+          "uiPathActivityTypeId": "5c4cc855-b42a-37e6-b910-de8588998fce",
+          "errorState": {
+            "issues": []
+          },
+          "telemetryData": {
+            "connectorKey": "uipath-uipath-http",
+            "connectorName": "HTTP",
+            "operationType": "create",
+            "objectName": "http-request",
+            "objectDisplayName": "HTTP Request",
+            "primaryKeyName": ""
+          }
+        }
+      },
+      "outputs": {
+        "output": {
+          "type": "object",
+          "description": "HTTP response object",
+          "source": "=response",
+          "var": "output"
+        },
+        "error": {
+          "type": "object",
+          "description": "Error information if the node fails",
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "detail",
+              "category",
+              "status"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Error code as a string"
+              },
+              "message": {
+                "type": "string",
+                "description": "High-level error message"
+              },
+              "detail": {
+                "type": "string",
+                "description": "Detailed error description"
+              },
+              "category": {
+                "type": "string",
+                "description": "Error category"
+              },
+              "status": {
+                "type": "integer",
+                "description": "HTTP status code"
+              }
+            },
+            "additionalProperties": false
+          },
+          "source": "=Error",
+          "var": "error"
+        }
+      }
+    },
+    {
+      "id": "websiteCheck1",
+      "type": "core.action.http.v2",
+      "typeVersion": "2.3",
+      "display": {
+        "label": "Website Check",
+        "icon": "https://cloud.uipath.com/elements_/scaleunit_/58cb4f17-4581-4130-a2ae-52448b37dc03/v3/element/elements/uipath-uipath-http/image"
+      },
+      "inputs": {
+        "branches": [],
+        "timeout": "PT1M",
+        "retryCount": 1,
+        "errorHandlingEnabled": true,
+        "detail": {
+          "connector": "uipath-uipath-http",
+          "connectionId": "ImplicitConnection",
+          "connectionResourceId": null,
+          "connectionFolderKey": null,
+          "method": "POST",
+          "endpoint": "/http-request",
+          "bodyParameters": {
+            "authentication": "manual",
+            "method": "GET",
+            "url": "=js:$vars.intake.output.websiteUrl",
+            "headers": {
+              "User-Agent": "AVRA-VendorRiskBot/1.0"
+            }
+          },
+          "configuration": "=jsonString:{\"essentialConfiguration\":{\"connectorVersion\":\"1.4.50\",\"executionType\":null,\"customFieldsRequestDetails\":null,\"instanceParameters\":{\"connectorKey\":\"uipath-uipath-http\",\"objectName\":\"http-request\",\"httpMethod\":\"POST\",\"activityType\":\"Curated\",\"version\":\"1.0.0\"},\"objectName\":\"http-request\",\"operation\":\"create\",\"packageVersion\":\"1.0.0\",\"httpMethod\":\"POST\",\"path\":\"/http-request\",\"unifiedTypesCompatible\":true,\"savedJitInputFieldId\":\"in_http-request\"}}",
+          "uiPathActivityTypeId": "5c4cc855-b42a-37e6-b910-de8588998fce",
+          "errorState": {
+            "issues": []
+          },
+          "telemetryData": {
+            "connectorKey": "uipath-uipath-http",
+            "connectorName": "HTTP",
+            "operationType": "create",
+            "objectName": "http-request",
+            "objectDisplayName": "HTTP Request",
+            "primaryKeyName": ""
+          }
+        }
+      },
+      "outputs": {
+        "output": {
+          "type": "object",
+          "description": "HTTP response object",
+          "source": "=response",
+          "var": "output"
+        },
+        "error": {
+          "type": "object",
+          "description": "Error information if the node fails",
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "detail",
+              "category",
+              "status"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Error code as a string"
+              },
+              "message": {
+                "type": "string",
+                "description": "High-level error message"
+              },
+              "detail": {
+                "type": "string",
+                "description": "Detailed error description"
+              },
+              "category": {
+                "type": "string",
+                "description": "Error category"
+              },
+              "status": {
+                "type": "integer",
+                "description": "HTTP status code"
+              }
+            },
+            "additionalProperties": false
+          },
+          "source": "=Error",
+          "var": "error"
+        }
+      }
+    },
+    {
+      "id": "newsSearch1",
+      "type": "core.action.http.v2",
+      "typeVersion": "2.3",
+      "display": {
+        "label": "News Search",
+        "icon": "https://cloud.uipath.com/elements_/scaleunit_/58cb4f17-4581-4130-a2ae-52448b37dc03/v3/element/elements/uipath-uipath-http/image"
+      },
+      "inputs": {
+        "branches": [],
+        "timeout": "PT2M",
+        "retryCount": 2,
+        "errorHandlingEnabled": true,
+        "detail": {
+          "connector": "uipath-uipath-http",
+          "connectionId": "ImplicitConnection",
+          "connectionResourceId": null,
+          "connectionFolderKey": null,
+          "method": "POST",
+          "endpoint": "/http-request",
+          "bodyParameters": {
+            "authentication": "manual",
+            "method": "GET",
+            "url": "https://api.gdeltproject.org/api/v2/doc/doc",
+            "query": {
+              "query": "=js:$vars.intake.output.newsQuery",
+              "mode": "artlist",
+              "maxrecords": "40",
+              "format": "json",
+              "timespan": "3months",
+              "sort": "datedesc"
+            }
+          },
+          "configuration": "=jsonString:{\"essentialConfiguration\":{\"connectorVersion\":\"1.4.50\",\"executionType\":null,\"customFieldsRequestDetails\":null,\"instanceParameters\":{\"connectorKey\":\"uipath-uipath-http\",\"objectName\":\"http-request\",\"httpMethod\":\"POST\",\"activityType\":\"Curated\",\"version\":\"1.0.0\"},\"objectName\":\"http-request\",\"operation\":\"create\",\"packageVersion\":\"1.0.0\",\"httpMethod\":\"POST\",\"path\":\"/http-request\",\"unifiedTypesCompatible\":true,\"savedJitInputFieldId\":\"in_http-request\"}}",
+          "uiPathActivityTypeId": "5c4cc855-b42a-37e6-b910-de8588998fce",
+          "errorState": {
+            "issues": []
+          },
+          "telemetryData": {
+            "connectorKey": "uipath-uipath-http",
+            "connectorName": "HTTP",
+            "operationType": "create",
+            "objectName": "http-request",
+            "objectDisplayName": "HTTP Request",
+            "primaryKeyName": ""
+          }
+        }
+      },
+      "outputs": {
+        "output": {
+          "type": "object",
+          "description": "HTTP response object",
+          "source": "=response",
+          "var": "output"
+        },
+        "error": {
+          "type": "object",
+          "description": "Error information if the node fails",
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "detail",
+              "category",
+              "status"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Error code as a string"
+              },
+              "message": {
+                "type": "string",
+                "description": "High-level error message"
+              },
+              "detail": {
+                "type": "string",
+                "description": "Detailed error description"
+              },
+              "category": {
+                "type": "string",
+                "description": "Error category"
+              },
+              "status": {
+                "type": "integer",
+                "description": "HTTP status code"
+              }
+            },
+            "additionalProperties": false
+          },
+          "source": "=Error",
+          "var": "error"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-start-intake",
+      "sourceNodeId": "start",
+      "sourcePort": "output",
+      "targetNodeId": "intake",
+      "targetPort": "input"
+    },
+    {
+      "id": "e-intake-gstVerification1",
+      "sourceNodeId": "intake",
+      "sourcePort": "success",
+      "targetNodeId": "gstVerification1",
+      "targetPort": "input"
+    },
+    {
+      "id": "e-gstVerification1-gstParse",
+      "sourceNodeId": "gstVerification1",
+      "sourcePort": "default",
+      "targetNodeId": "gstParse",
+      "targetPort": "input"
+    },
+    {
+      "id": "e-gstVerification1-gstFallback",
+      "sourceNodeId": "gstVerification1",
+      "sourcePort": "error",
+      "targetNodeId": "gstFallback",
+      "targetPort": "input"
+    },
+    {
+      "id": "e-gstParse-websiteCheck1",
+      "sourceNodeId": "gstParse",
+      "sourcePort": "success",
+      "targetNodeId": "websiteCheck1",
+      "targetPort": "input"
+    },
+    {
+      "id": "e-gstFallback-websiteCheck1",
+      "sourceNodeId": "gstFallback",
+      "sourcePort": "success",
+      "targetNodeId": "websiteCheck1",
+      "targetPort": "input"
+    },
+    {
+      "id": "e-websiteCheck1-webParse",
+      "sourceNodeId": "websiteCheck1",
+      "sourcePort": "default",
+      "targetNodeId": "webParse",
+      "targetPort": "input"
+    },
+    {
+      "id": "e-websiteCheck1-webFallback",
+      "sourceNodeId": "websiteCheck1",
+      "sourcePort": "error",
+      "targetNodeId": "webFallback",
+      "targetPort": "input"
+    },
+    {
+      "id": "e-webParse-newsSearch1",
+      "sourceNodeId": "webParse",
+      "sourcePort": "success",
+      "targetNodeId": "newsSearch1",
+      "targetPort": "input"
+    },
+    {
+      "id": "e-webFallback-newsSearch1",
+      "sourceNodeId": "webFallback",
+      "sourcePort": "success",
+      "targetNodeId": "newsSearch1",
+      "targetPort": "input"
+    },
+    {
+      "id": "e-newsSearch1-newsParse",
+      "sourceNodeId": "newsSearch1",
+      "sourcePort": "default",
+      "targetNodeId": "newsParse",
+      "targetPort": "input"
+    },
+    {
+      "id": "e-newsSearch1-newsFallback",
+      "sourceNodeId": "newsSearch1",
+      "sourcePort": "error",
+      "targetNodeId": "newsFallback",
+      "targetPort": "input"
+    },
+    {
+      "id": "e-newsParse-financialRisk",
+      "sourceNodeId": "newsParse",
+      "sourcePort": "success",
+      "targetNodeId": "financialRisk",
+      "targetPort": "input"
+    },
+    {
+      "id": "e-newsFallback-financialRisk",
+      "sourceNodeId": "newsFallback",
+      "sourcePort": "success",
+      "targetNodeId": "financialRisk",
+      "targetPort": "input"
+    },
+    {
+      "id": "e-financialRisk-aiSummary",
+      "sourceNodeId": "financialRisk",
+      "sourcePort": "success",
+      "targetNodeId": "aiSummary",
+      "targetPort": "input"
+    },
+    {
+      "id": "e-aiSummary-aiSummaryMerge",
+      "sourceNodeId": "aiSummary",
+      "sourcePort": "success",
+      "targetNodeId": "aiSummaryMerge",
+      "targetPort": "input"
+    },
+    {
+      "id": "e-aiSummary-aiSummaryFallback",
+      "sourceNodeId": "aiSummary",
+      "sourcePort": "error",
+      "targetNodeId": "aiSummaryFallback",
+      "targetPort": "input"
+    },
+    {
+      "id": "e-aiSummaryFallback-aiSummaryMerge",
+      "sourceNodeId": "aiSummaryFallback",
+      "sourcePort": "success",
+      "targetNodeId": "aiSummaryMerge",
+      "targetPort": "input"
+    },
+    {
+      "id": "e-aiSummaryMerge-riskGate",
+      "sourceNodeId": "aiSummaryMerge",
+      "sourcePort": "success",
+      "targetNodeId": "riskGate",
+      "targetPort": "input"
+    },
+    {
+      "id": "e-riskGate-autoApproveEnd",
+      "sourceNodeId": "riskGate",
+      "sourcePort": "true",
+      "targetNodeId": "autoApproveEnd",
+      "targetPort": "input"
+    },
+    {
+      "id": "e-riskGate-approvalReview1",
+      "sourceNodeId": "riskGate",
+      "sourcePort": "false",
+      "targetNodeId": "approvalReview1",
+      "targetPort": "input"
+    },
+    {
+      "id": "e-approvalReview1-approvalOutcome",
+      "sourceNodeId": "approvalReview1",
+      "sourcePort": "completed",
+      "targetNodeId": "approvalOutcome",
+      "targetPort": "input"
+    },
+    {
+      "id": "e-approvalOutcome-approvedEnd",
+      "sourceNodeId": "approvalOutcome",
+      "sourcePort": "true",
+      "targetNodeId": "approvedEnd",
+      "targetPort": "input"
+    },
+    {
+      "id": "e-approvalOutcome-rejectedEnd",
+      "sourceNodeId": "approvalOutcome",
+      "sourcePort": "false",
+      "targetNodeId": "rejectedEnd",
+      "targetPort": "input"
+    }
+  ],
+  "definitions": [
+    {
+      "nodeType": "core.action.script",
+      "version": "1.1",
+      "category": "data-operations",
+      "description": "Run custom JavaScript code",
+      "tags": [
+        "code",
+        "javascript",
+        "python"
+      ],
+      "sortOrder": 35,
+      "supportsErrorHandling": true,
+      "display": {
+        "label": "Script",
+        "icon": "code"
+      },
+      "handleConfiguration": [
+        {
+          "position": "left",
+          "handles": [
+            {
+              "id": "input",
+              "type": "target",
+              "handleType": "input"
+            }
+          ]
+        },
+        {
+          "position": "right",
+          "handles": [
+            {
+              "id": "success",
+              "type": "source",
+              "handleType": "output"
+            },
+            {
+              "id": "error",
+              "label": "Error",
+              "type": "source",
+              "handleType": "output",
+              "visible": "{inputs.errorHandlingEnabled}",
+              "constraints": {
+                "maxConnections": 1
+              }
+            }
+          ]
+        }
+      ],
+      "debug": {
+        "runtime": "clientScript"
+      },
+      "model": {
+        "type": "bpmn:ScriptTask"
+      },
+      "inputDefinition": {
+        "type": "object",
+        "properties": {
+          "script": {
+            "type": "string",
+            "minLength": 1,
+            "errorMessage": "Add a script function",
+            "validationSeverity": "warning"
+          }
+        },
+        "required": [
+          "script"
+        ]
+      },
+      "inputDefaults": {
+        "script": ""
+      },
+      "outputDefinition": {
+        "output": {
+          "type": "any",
+          "description": "The return value of the script",
+          "source": "=result.response",
+          "var": "output"
+        },
+        "error": {
+          "type": "object",
+          "description": "Error information if the node fails",
+          "source": "=Error",
+          "var": "error",
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "detail",
+              "category",
+              "status"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Error code as a string"
+              },
+              "message": {
+                "type": "string",
+                "description": "High-level error message"
+              },
+              "detail": {
+                "type": "string",
+                "description": "Detailed error description"
+              },
+              "category": {
+                "type": "string",
+                "description": "Error category"
+              },
+              "status": {
+                "type": "integer",
+                "description": "HTTP status code"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "form": {
+        "id": "script-properties",
+        "title": "Script configuration",
+        "sections": [
+          {
+            "id": "script",
+            "title": "Script",
+            "collapsible": true,
+            "defaultExpanded": true,
+            "fields": [
+              {
+                "name": "inputs.script",
+                "type": "custom",
+                "component": "script-editor",
+                "componentProps": {
+                  "language": "javascript",
+                  "returnType": "any",
+                  "validationMode": "script",
+                  "minHeight": 200,
+                  "placeholder": " // Return any value\nreturn {\n  message: \"Web request response\",\n  data: $vars.httpRequest1.output\n};"
+                },
+                "label": "Code",
+                "description": "JavaScript expression that returns a result"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "nodeType": "uipath.agent.autonomous",
+      "version": "1.3",
+      "category": "agent",
+      "description": "AI agent that completes tasks autonomously",
+      "tags": [
+        "agentic",
+        "ai",
+        "autonomous",
+        "agent"
+      ],
+      "sortOrder": 5,
+      "supportsErrorHandling": true,
+      "display": {
+        "label": "Autonomous agent",
+        "icon": "autonomous-agent",
+        "shape": "rectangle"
+      },
+      "handleConfiguration": [
+        {
+          "position": "top",
+          "handles": [
+            {
+              "id": "escalation",
+              "type": "source",
+              "handleType": "artifact",
+              "label": "Escalations",
+              "showButton": true,
+              "constraints": {
+                "allowedTargets": [
+                  {
+                    "nodeType": "uipath.agent.resource.escalation"
+                  },
+                  {
+                    "nodeType": "uipath.agent.resource.escalation.*"
+                  }
+                ],
+                "validationMessage": "Only Agent Escalation nodes can connect here",
+                "addNodePanel": {
+                  "searchScope": "deep",
+                  "searchProviders": []
+                }
+              }
+            }
+          ]
+        },
+        {
+          "position": "bottom",
+          "handles": [
+            {
+              "id": "context",
+              "type": "source",
+              "handleType": "artifact",
+              "label": "Context",
+              "showButton": true,
+              "constraints": {
+                "allowedTargets": [
+                  {
+                    "nodeType": "uipath.agent.resource.context.*"
+                  }
+                ],
+                "validationMessage": "Only Context resource nodes can connect here",
+                "addNodePanel": {
+                  "searchScope": "deep",
+                  "searchProviders": [],
+                  "refreshOnFocus": "context",
+                  "createNewActions": [
+                    {
+                      "label": "Create new Context",
+                      "icon": "external-link",
+                      "description": "Opens in a new tab",
+                      "urlTemplate": "/{org}/agents_/indexes/add",
+                      "categoryId": "agent"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": "tool",
+              "type": "source",
+              "handleType": "artifact",
+              "label": "Tools",
+              "showButton": true,
+              "constraints": {
+                "allowedTargets": [
+                  {
+                    "nodeType": "uipath.agent.resource.tool.*"
+                  }
+                ],
+                "validationMessage": "Only Tool resource nodes can connect here",
+                "addNodePanel": {
+                  "searchScope": "deep",
+                  "searchProviders": [],
+                  "refreshOnFocus": "mcp",
+                  "createNewActions": [
+                    {
+                      "label": "Create new MCP server",
+                      "icon": "plus",
+                      "urlTemplate": "/{org}/{tenant}/orchestrator_/mcp",
+                      "categoryId": "agent.tool.mcp"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "position": "left",
+          "handles": [
+            {
+              "id": "input",
+              "type": "target",
+              "handleType": "input"
+            }
+          ]
+        },
+        {
+          "position": "right",
+          "handles": [
+            {
+              "id": "success",
+              "type": "source",
+              "handleType": "output",
+              "isDefaultForType": true
+            },
+            {
+              "id": "error",
+              "label": "Error",
+              "type": "source",
+              "handleType": "output",
+              "visible": "{inputs.errorHandlingEnabled}",
+              "constraints": {
+                "maxConnections": 1
+              }
+            }
+          ]
+        }
+      ],
+      "form": {
+        "id": "settings-form",
+        "title": "Agent settings",
+        "mode": "onChange",
+        "reValidateMode": "onChange",
+        "sections": [
+          {
+            "id": "section-1",
+            "title": "Agent settings",
+            "collapsible": true,
+            "defaultExpanded": true,
+            "fields": [
+              {
+                "name": "inputs.mode",
+                "type": "custom",
+                "component": "agent-harness-picker",
+                "label": ""
+              },
+              {
+                "name": "inputs.model",
+                "type": "custom",
+                "component": "agent-model-picker",
+                "label": "Model",
+                "componentProps": {
+                  "placeholder": "gpt-4o-2024-11-20"
+                }
+              },
+              {
+                "name": "inputs.systemPrompt",
+                "type": "custom",
+                "component": "prompt-editor",
+                "label": "System prompt",
+                "componentProps": {
+                  "multiline": true,
+                  "minRows": 4,
+                  "maxRows": 20,
+                  "placeholder": "Enter the system prompt"
+                }
+              },
+              {
+                "name": "inputs.userPrompt",
+                "type": "custom",
+                "component": "prompt-editor",
+                "label": "User prompt",
+                "componentProps": {
+                  "multiline": true,
+                  "minRows": 3,
+                  "maxRows": 15,
+                  "placeholder": "Enter the user prompt"
+                }
+              }
+            ]
+          },
+          {
+            "id": "section-advanced",
+            "title": "Advanced settings",
+            "collapsible": true,
+            "defaultExpanded": false,
+            "fields": [
+              {
+                "name": "inputs.temperature",
+                "type": "slider",
+                "label": "Temperature",
+                "defaultValue": 0,
+                "min": 0,
+                "max": 1,
+                "step": 0.01
+              },
+              {
+                "name": "inputs.maxTokenPerResponse",
+                "type": "slider",
+                "label": "Maximum tokens per response",
+                "defaultValue": 16384,
+                "min": 0,
+                "step": 1,
+                "maxRef": {
+                  "fromField": "inputs.modelMaxTokens",
+                  "fallback": 16384
+                }
+              },
+              {
+                "name": "inputs.maxIterations",
+                "type": "slider",
+                "label": "Maximum iterations",
+                "defaultValue": 25,
+                "min": 1,
+                "max": 100,
+                "step": 1
+              }
+            ]
+          },
+          {
+            "id": "guardrails",
+            "collapsible": false,
+            "fields": [
+              {
+                "name": "inputs.guardrails",
+                "type": "custom",
+                "component": "guardrails-editor",
+                "label": "",
+                "componentProps": {
+                  "toolName": "Agent",
+                  "scope": "Agent"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "inputDefinition": {
+        "type": "object",
+        "properties": {
+          "systemPrompt": {
+            "type": "string",
+            "minLength": 1,
+            "errorMessage": {
+              "minLength": "System prompt is required"
+            }
+          },
+          "userPrompt": {
+            "type": "string",
+            "minLength": 1,
+            "errorMessage": {
+              "minLength": "User prompt is required"
+            }
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "errorMessage": {
+              "minLength": "Model is required"
+            }
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "advanced"
+            ]
+          },
+          "temperature": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "maxTokenPerResponse": {
+            "type": "number",
+            "minimum": 0
+          },
+          "modelMaxTokens": {
+            "type": "number",
+            "minimum": 0
+          },
+          "maxIterations": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "guardrails": {
+            "type": "array"
+          },
+          "agentInputVariables": {
+            "type": "array"
+          },
+          "agentOutputVariables": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "systemPrompt",
+          "userPrompt",
+          "model"
+        ]
+      },
+      "inputDefaults": {
+        "systemPrompt": "You are an agentic assistant.",
+        "userPrompt": "What is the current date?",
+        "model": "gpt-4o-2024-11-20",
+        "mode": "standard",
+        "agentInputVariables": [],
+        "agentOutputVariables": [
+          {
+            "id": "content",
+            "type": "string"
+          }
+        ]
+      },
+      "outputDefinition": {
+        "output": {
+          "type": "object",
+          "description": "Agent response",
+          "var": "output",
+          "properties": {
+            "content": {
+              "type": "string",
+              "description": "The agent response text"
+            }
+          }
+        },
+        "error": {
+          "type": "object",
+          "description": "Error information if the node fails",
+          "source": "=Error",
+          "var": "error",
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "detail",
+              "category",
+              "status"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Error code as a string"
+              },
+              "message": {
+                "type": "string",
+                "description": "High-level error message"
+              },
+              "detail": {
+                "type": "string",
+                "description": "Detailed error description"
+              },
+              "category": {
+                "type": "string",
+                "description": "Error category"
+              },
+              "status": {
+                "type": "integer",
+                "description": "HTTP status code"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "model": {
+        "source": true,
+        "type": "bpmn:ServiceTask",
+        "serviceType": "Orchestrator.StartInlineAgentJob",
+        "version": "v2",
+        "context": [
+          {
+            "name": "_label",
+            "type": "string",
+            "value": ""
+          },
+          {
+            "name": "name",
+            "type": "string",
+            "value": ""
+          },
+          {
+            "name": "entryPoint",
+            "type": "string",
+            "value": ""
+          }
+        ]
+      },
+      "debug": {
+        "runtime": "bpmnEngine"
+      }
+    },
+    {
+      "nodeType": "core.logic.decision",
+      "version": "1.2",
+      "category": "control-flow",
+      "description": "Branch on a true or false condition",
+      "tags": [
+        "control-flow",
+        "if",
+        "loop",
+        "switch"
+      ],
+      "sortOrder": 21,
+      "display": {
+        "label": "Decision",
+        "icon": "trending-up-down"
+      },
+      "handleConfiguration": [
+        {
+          "position": "left",
+          "handles": [
+            {
+              "id": "input",
+              "type": "target",
+              "handleType": "input"
+            }
+          ],
+          "visible": true
+        },
+        {
+          "position": "right",
+          "handles": [
+            {
+              "id": "true",
+              "type": "source",
+              "handleType": "output",
+              "label": "{inputs.trueLabel}",
+              "constraints": {
+                "minConnections": 1
+              }
+            },
+            {
+              "id": "false",
+              "type": "source",
+              "handleType": "output",
+              "label": "{inputs.falseLabel}"
+            }
+          ],
+          "visible": true
+        }
+      ],
+      "debug": {
+        "runtime": "clientScript"
+      },
+      "model": {
+        "type": "bpmn:InclusiveGateway"
+      },
+      "inputDefinition": {
+        "type": "object",
+        "properties": {
+          "expression": {
+            "type": "string",
+            "minLength": 1,
+            "errorMessage": "Add a condition"
+          },
+          "trueLabel": {
+            "type": "string"
+          },
+          "falseLabel": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "expression"
+        ]
+      },
+      "outputDefinition": {
+        "matchedCase": {
+          "type": "string",
+          "description": "The label of the matched branch (true/false label)",
+          "var": "matchedCase"
+        },
+        "matchedCaseId": {
+          "type": "string",
+          "description": "The branch that was taken (true or false)",
+          "var": "matchedCaseId"
+        }
+      },
+      "inputDefaults": {
+        "trueLabel": "True",
+        "falseLabel": "False"
+      },
+      "form": {
+        "id": "decision-properties",
+        "title": "Decision configuration",
+        "sections": [
+          {
+            "id": "condition",
+            "title": "Condition",
+            "fields": [
+              {
+                "name": "inputs.expression",
+                "type": "custom",
+                "component": "code-editor",
+                "componentProps": {
+                  "singleLine": true,
+                  "mode": "expression",
+                  "toggleable": false,
+                  "language": "javascript",
+                  "returnType": "boolean",
+                  "validationMode": "expression",
+                  "showVariableButton": true,
+                  "placeholder": "$vars.httpRequest1.output.statusCode >= 200 && $vars.httpRequest1.output.statusCode < 300"
+                },
+                "label": "Condition",
+                "description": "The condition must be a JavaScript expression that evaluates to true or false."
+              },
+              {
+                "name": "inputs.trueLabel",
+                "type": "text",
+                "label": "True branch label",
+                "description": "This label appears on the true branch."
+              },
+              {
+                "name": "inputs.falseLabel",
+                "type": "text",
+                "label": "False branch label",
+                "description": "This label appears on the false branch."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "nodeType": "core.control.end",
+      "version": "1.0",
+      "category": "control-flow",
+      "description": "Mark the end of a process path",
+      "tags": [
+        "control-flow",
+        "end",
+        "finish",
+        "complete"
+      ],
+      "sortOrder": 20,
+      "display": {
+        "label": "End",
+        "icon": "circle-check",
+        "shape": "circle"
+      },
+      "handleConfiguration": [
+        {
+          "position": "left",
+          "handles": [
+            {
+              "id": "input",
+              "type": "target",
+              "handleType": "input"
+            }
+          ]
+        }
+      ],
+      "model": {
+        "type": "bpmn:EndEvent"
+      },
+      "runtimeConstraints": {
+        "exclude": [
+          "api-function"
+        ]
+      }
+    },
+    {
+      "nodeType": "uipath.human-in-the-loop.quick-form",
+      "version": "1.0",
+      "category": "human-task",
+      "description": "Fast inline approvals with inline debug",
+      "tags": [
+        "human-task",
+        "hitl",
+        "human-in-the-loop",
+        "quick-form",
+        "approval"
+      ],
+      "sortOrder": 27,
+      "display": {
+        "label": "Quick Form",
+        "icon": "users",
+        "shape": "square"
+      },
+      "handleConfiguration": [
+        {
+          "position": "left",
+          "handles": [
+            {
+              "id": "input",
+              "type": "target",
+              "handleType": "input"
+            }
+          ],
+          "visible": true
+        },
+        {
+          "position": "right",
+          "handles": [
+            {
+              "id": "completed",
+              "type": "source",
+              "handleType": "output",
+              "showButton": true,
+              "constraints": {
+                "forbiddenTargetCategories": [
+                  "trigger"
+                ]
+              }
+            }
+          ],
+          "visible": true
+        }
+      ],
+      "model": {
+        "type": "bpmn:UserTask",
+        "serviceType": "Actions.HITL"
+      },
+      "inputDefaults": {
+        "schema": {
+          "fields": [],
+          "outcomes": [
+            {
+              "id": "submit",
+              "name": "Submit",
+              "type": "string",
+              "isPrimary": true,
+              "action": "Continue"
+            }
+          ]
+        },
+        "recipient": {
+          "channels": [
+            "Email",
+            "ActionCenter"
+          ],
+          "connections": {},
+          "assignee": {
+            "type": "group"
+          }
+        }
+      },
+      "outputDefinition": {
+        "output": {
+          "type": "object",
+          "description": "Task result data",
+          "source": "=result",
+          "var": "output"
+        },
+        "status": {
+          "type": "string",
+          "description": "Task completion status (completed, cancelled, timeout)",
+          "source": "=result.Action",
+          "var": "status"
+        }
+      },
+      "form": {
+        "id": "hitl-quick-form-properties",
+        "title": "Quick Form Task Configuration",
+        "sections": [
+          {
+            "id": "delivery",
+            "title": "Task delivery",
+            "collapsible": true,
+            "defaultExpanded": true,
+            "fields": [
+              {
+                "name": "inputs.recipient",
+                "type": "custom",
+                "component": "hitl-channel-selector",
+                "label": "Delivery Channels",
+                "description": "Select where the task should be sent"
+              }
+            ]
+          },
+          {
+            "id": "schema",
+            "title": "Schema",
+            "collapsible": true,
+            "defaultExpanded": true,
+            "fields": [
+              {
+                "name": "inputs.schema",
+                "type": "custom",
+                "component": "hitl-schema-editor",
+                "label": "Task Schema",
+                "description": "Define the input and output parameters for this task"
+              }
+            ]
+          },
+          {
+            "id": "additional-properties",
+            "title": "Additional properties",
+            "collapsible": true,
+            "defaultExpanded": true,
+            "fields": [
+              {
+                "name": "inputs.title",
+                "type": "text",
+                "label": "Task title"
+              },
+              {
+                "name": "inputs.priority",
+                "type": "select",
+                "label": "Priority",
+                "options": [
+                  {
+                    "label": "Low",
+                    "value": "Low"
+                  },
+                  {
+                    "label": "Medium",
+                    "value": "Medium"
+                  },
+                  {
+                    "label": "High",
+                    "value": "High"
+                  }
+                ]
+              },
+              {
+                "name": "inputs.labels",
+                "type": "text",
+                "label": "Labels",
+                "placeholder": "Comma-separated (e.g. finance,approval)"
+              }
+            ]
+          }
+        ]
+      },
+      "runtimeConstraints": {
+        "exclude": [
+          "api-function"
+        ]
+      }
+    },
+    {
+      "nodeType": "core.trigger.manual",
+      "version": "1.0",
+      "category": "trigger",
+      "description": "Start the process manually",
+      "tags": [
+        "trigger",
+        "start",
+        "manual"
+      ],
+      "sortOrder": 40,
+      "display": {
+        "label": "Manual trigger",
+        "icon": "play",
+        "shape": "circle"
+      },
+      "handleConfiguration": [
+        {
+          "position": "right",
+          "handles": [
+            {
+              "id": "output",
+              "type": "source",
+              "handleType": "output",
+              "showButton": true,
+              "constraints": {
+                "forbiddenTargetCategories": [
+                  "trigger"
+                ]
+              }
+            }
+          ],
+          "visible": true
+        }
+      ],
+      "model": {
+        "type": "bpmn:StartEvent",
+        "entryPointId": true
+      },
+      "outputDefinition": {
+        "output": {
+          "type": "object",
+          "description": "Data passed when manually triggering the process.",
+          "source": "null",
+          "var": "output"
+        }
+      },
+      "toolbarExtensions": {
+        "design": {
+          "actions": [
+            {
+              "id": "change-trigger-type",
+              "icon": "square-mouse-pointer",
+              "label": "Change trigger type"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nodeType": "core.action.http.v2",
+      "version": "2.3",
+      "category": "data-operations",
+      "description": "HTTP request with managed authentication",
+      "tags": [
+        "connector",
+        "http",
+        "api",
+        "rest",
+        "request"
+      ],
+      "sortOrder": 35,
+      "supportsErrorHandling": true,
+      "display": {
+        "label": "HTTP Request",
+        "icon": "https://cloud.uipath.com/elements_/scaleunit_/58cb4f17-4581-4130-a2ae-52448b37dc03/v3/element/elements/uipath-uipath-http/image"
+      },
+      "handleConfiguration": [
+        {
+          "position": "left",
+          "handles": [
+            {
+              "id": "input",
+              "type": "target",
+              "handleType": "input",
+              "label": ""
+            }
+          ]
+        },
+        {
+          "position": "right",
+          "handles": [
+            {
+              "id": "branch-{item.id}",
+              "type": "source",
+              "handleType": "output",
+              "label": "{item.name}",
+              "repeat": "inputs.branches"
+            },
+            {
+              "id": "default",
+              "type": "source",
+              "handleType": "output",
+              "label": ""
+            },
+            {
+              "id": "error",
+              "label": "Error",
+              "type": "source",
+              "handleType": "output",
+              "visible": "{inputs.errorHandlingEnabled}",
+              "constraints": {
+                "maxConnections": 1
+              }
+            }
+          ],
+          "visible": true
+        }
+      ],
+      "debug": {
+        "runtime": "bpmnEngine"
+      },
+      "model": {
+        "type": "bpmn:ServiceTask",
+        "serviceType": "Intsvc.UnifiedHttpRequest",
+        "context": [
+          {
+            "name": "connectorKey",
+            "type": "string",
+            "value": "uipath-uipath-http"
+          },
+          {
+            "name": "objectName",
+            "type": "string",
+            "value": "http-request"
+          },
+          {
+            "name": "connection",
+            "type": "string",
+            "value": "<bindings.uipath-uipath-http connection>"
+          },
+          {
+            "name": "folderKey",
+            "type": "string",
+            "value": "<bindings.FolderKey>"
+          },
+          {
+            "name": "activityConfigurationVersion",
+            "type": "string",
+            "value": "v1"
+          },
+          {
+            "name": "metadata",
+            "body": {
+              "telemetryData": {
+                "connectorKey": "uipath-uipath-http",
+                "connectorName": "HTTP Request"
+              },
+              "inputMetadata": {},
+              "errorState": {
+                "hasError": true
+              }
+            },
+            "type": "json"
+          }
+        ],
+        "expansion": {
+          "processLevelVariables": [
+            {
+              "id": "{nodeId}.output",
+              "name": "output",
+              "type": "jsonSchema",
+              "elementId": "{nodeId}",
+              "custom": true
+            },
+            {
+              "condition": "hasEdgeFromHandle('error')",
+              "id": "{nodeId}.error",
+              "name": "error",
+              "type": "jsonSchema",
+              "elementId": "{nodeId}",
+              "custom": true
+            }
+          ],
+          "nodes": [
+            {
+              "id": "{nodeId}",
+              "type": "bpmn:SubProcess",
+              "replaceOriginal": true,
+              "data": {
+                "label": "{node.data.label}",
+                "isExpanded": true,
+                "model": {
+                  "serviceType": "BPMN.Variables",
+                  "subprocessVariables": {
+                    "inputOutputs": [
+                      {
+                        "id": "response",
+                        "name": "response",
+                        "type": "jsonSchema",
+                        "variableType": "inputOutput"
+                      },
+                      {
+                        "id": "error",
+                        "name": "error",
+                        "type": "jsonSchema",
+                        "variableType": "inputOutput"
+                      }
+                    ]
+                  },
+                  "outputs": [
+                    {
+                      "name": "output",
+                      "type": "jsonSchema",
+                      "source": "=vars.response",
+                      "var": "{nodeId}.output",
+                      "custom": true
+                    },
+                    {
+                      "name": "error",
+                      "type": "jsonSchema",
+                      "source": "=vars.error",
+                      "var": "{nodeId}.error",
+                      "custom": true
+                    }
+                  ]
+                }
+              },
+              "nodes": [
+                {
+                  "id": "_Implicit_StartEvent_{nodeId}",
+                  "type": "bpmn:StartEvent",
+                  "parentId": "{nodeId}",
+                  "position": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "data": {
+                    "label": "HTTP Request Start"
+                  }
+                },
+                {
+                  "id": "_Implicit_HttpTask_{nodeId}",
+                  "type": "bpmn:SendTask",
+                  "parentId": "{nodeId}",
+                  "position": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "propagate": {
+                    "detail": true,
+                    "retry": {
+                      "condition": "node.data.inputs.retryCount > 0",
+                      "maxRetryCount": "node.data.inputs.retryCount",
+                      "retryBackoff": "node.data.inputs.timeout",
+                      "retryBackoffDefault": "PT1S",
+                      "retryAllErrors": "true",
+                      "retryBackoffType": "Static"
+                    }
+                  },
+                  "data": {
+                    "label": "{node.data.label}",
+                    "model": {
+                      "serviceType": "Intsvc.UnifiedHttpRequest",
+                      "context": [
+                        {
+                          "name": "connectorKey",
+                          "type": "string",
+                          "value": "uipath-uipath-http"
+                        },
+                        {
+                          "name": "objectName",
+                          "type": "string",
+                          "value": "http-request"
+                        },
+                        {
+                          "name": "connection",
+                          "type": "string",
+                          "value": "<bindings.uipath-uipath-http connection>"
+                        },
+                        {
+                          "name": "folderKey",
+                          "type": "string",
+                          "value": "<bindings.FolderKey>"
+                        },
+                        {
+                          "name": "activityConfigurationVersion",
+                          "type": "string",
+                          "value": "v1"
+                        },
+                        {
+                          "name": "metadata",
+                          "body": {
+                            "telemetryData": {
+                              "connectorKey": "uipath-uipath-http",
+                              "connectorName": "HTTP Request"
+                            },
+                            "inputMetadata": {},
+                            "errorState": {
+                              "hasError": true
+                            }
+                          },
+                          "type": "json"
+                        }
+                      ],
+                      "outputs": [
+                        {
+                          "name": "response",
+                          "type": "json",
+                          "source": "=response",
+                          "var": "response",
+                          "internal": true
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "id": "_Implicit_Gateway_{nodeId}",
+                  "type": "bpmn:ExclusiveGateway",
+                  "parentId": "{nodeId}",
+                  "position": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "condition": "node.data.inputs.branches.length > 0",
+                  "data": {
+                    "label": "Response branch",
+                    "defaultFlowId": "_Implicit_Edge__Implicit_Gateway_{nodeId}__Implicit_EndEvent_Default_{nodeId}"
+                  }
+                },
+                {
+                  "forEach": "node.data.inputs.branches",
+                  "id": "_Implicit_EndEvent_{branchName}_{nodeId}",
+                  "type": "bpmn:EndEvent",
+                  "parentId": "{nodeId}",
+                  "position": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "data": {
+                    "label": "{branch.name}"
+                  }
+                },
+                {
+                  "id": "_Implicit_EndEvent_Default_{nodeId}",
+                  "type": "bpmn:EndEvent",
+                  "parentId": "{nodeId}",
+                  "position": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "data": {
+                    "label": "Default"
+                  }
+                },
+                {
+                  "condition": "hasEdgeFromHandle('error')",
+                  "id": "_Implicit_EndEvent_Failure_{nodeId}",
+                  "type": "bpmn:EndEvent",
+                  "parentId": "{nodeId}",
+                  "position": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "data": {
+                    "label": "Failure",
+                    "model": {
+                      "serviceType": "BPMN.Variables",
+                      "outputs": [
+                        {
+                          "name": "error",
+                          "type": "boolean",
+                          "source": "=true",
+                          "var": "error",
+                          "internal": true
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "condition": "hasEdgeFromHandle('error')",
+                  "id": "_Implicit_BoundaryError_{nodeId}",
+                  "type": "bpmn:BoundaryEvent",
+                  "parentId": "{nodeId}",
+                  "position": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "data": {
+                    "label": "Error",
+                    "cancelActivity": false,
+                    "attachedToId": "_Implicit_HttpTask_{nodeId}",
+                    "eventDefinition": {
+                      "type": "bpmn:ErrorEventDefinition",
+                      "id": "_Implicit_BoundaryError_{nodeId}_Error"
+                    },
+                    "model": {
+                      "outputs": [
+                        {
+                          "name": "Error",
+                          "type": "jsonSchema",
+                          "source": "=Error",
+                          "var": "response",
+                          "internal": true
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "edges": [
+                {
+                  "id": "_Implicit_Edge__Implicit_StartEvent_{nodeId}__Implicit_HttpTask_{nodeId}",
+                  "source": "_Implicit_StartEvent_{nodeId}",
+                  "target": "_Implicit_HttpTask_{nodeId}",
+                  "type": "bpmn:SequenceFlow",
+                  "data": {}
+                },
+                {
+                  "condition": "node.data.inputs.branches.length === 0",
+                  "id": "_Implicit_Edge__Implicit_HttpTask_{nodeId}__Implicit_EndEvent_Default_{nodeId}",
+                  "source": "_Implicit_HttpTask_{nodeId}",
+                  "target": "_Implicit_EndEvent_Default_{nodeId}",
+                  "type": "bpmn:SequenceFlow",
+                  "data": {}
+                },
+                {
+                  "condition": "node.data.inputs.branches.length > 0",
+                  "id": "_Implicit_Edge__Implicit_HttpTask_{nodeId}__Implicit_Gateway_{nodeId}",
+                  "source": "_Implicit_HttpTask_{nodeId}",
+                  "target": "_Implicit_Gateway_{nodeId}",
+                  "type": "bpmn:SequenceFlow",
+                  "data": {}
+                },
+                {
+                  "forEach": "node.data.inputs.branches",
+                  "condition": "node.data.inputs.branches.length > 0",
+                  "id": "_Implicit_Edge__Implicit_Gateway_{nodeId}__Implicit_EndEvent_{branchName}_{nodeId}",
+                  "source": "_Implicit_Gateway_{nodeId}",
+                  "target": "_Implicit_EndEvent_{branchName}_{nodeId}",
+                  "type": "bpmn:SequenceFlow",
+                  "data": {
+                    "conditionExpression": "{branch.conditionExpression}",
+                    "label": "{branch.name}"
+                  }
+                },
+                {
+                  "condition": "node.data.inputs.branches.length > 0",
+                  "id": "_Implicit_Edge__Implicit_Gateway_{nodeId}__Implicit_EndEvent_Default_{nodeId}",
+                  "source": "_Implicit_Gateway_{nodeId}",
+                  "target": "_Implicit_EndEvent_Default_{nodeId}",
+                  "type": "bpmn:SequenceFlow",
+                  "data": {
+                    "label": "Default"
+                  }
+                },
+                {
+                  "condition": "hasEdgeFromHandle('error')",
+                  "id": "_Implicit_Edge__Implicit_BoundaryError_{nodeId}__Implicit_EndEvent_Failure_{nodeId}",
+                  "source": "_Implicit_BoundaryError_{nodeId}",
+                  "target": "_Implicit_EndEvent_Failure_{nodeId}",
+                  "type": "bpmn:SequenceFlow",
+                  "data": {}
+                }
+              ]
+            },
+            {
+              "id": "_Implicit_PostSubprocessGateway_{nodeId}",
+              "type": "bpmn:ExclusiveGateway",
+              "condition": "(node.data.inputs.branches.length > 0 || hasEdgeFromHandle('error')) && originalEdges.length > 0",
+              "parentId": null,
+              "position": {
+                "x": 0,
+                "y": 0
+              },
+              "data": {
+                "label": "Post-Subprocess Branch"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "condition": "(node.data.inputs.branches.length > 0 || hasEdgeFromHandle('error')) && originalEdges.length > 0",
+              "id": "_Implicit_Edge_{nodeId}__Implicit_PostSubprocessGateway_{nodeId}",
+              "source": "{nodeId}",
+              "target": "_Implicit_PostSubprocessGateway_{nodeId}",
+              "type": "bpmn:SequenceFlow",
+              "data": {}
+            },
+            {
+              "forEach": "node.data.inputs.branches",
+              "condition": "node.data.inputs.branches.length > 0",
+              "matchOriginalEdgeByHandle": "branch-{branch.id}",
+              "preserveEdgeId": true,
+              "source": "_Implicit_PostSubprocessGateway_{nodeId}",
+              "type": "bpmn:SequenceFlow",
+              "data": {
+                "conditionExpression": "{branch.conditionExpression}",
+                "label": "{branch.name}"
+              }
+            },
+            {
+              "condition": "node.data.inputs.branches.length > 0 || hasEdgeFromHandle('error')",
+              "matchOriginalEdgeByHandle": "default",
+              "preserveEdgeId": true,
+              "source": "_Implicit_PostSubprocessGateway_{nodeId}",
+              "type": "bpmn:SequenceFlow",
+              "data": {
+                "label": "Default"
+              }
+            },
+            {
+              "condition": "hasEdgeFromHandle('error')",
+              "matchOriginalEdgeByHandle": "error",
+              "preserveEdgeId": true,
+              "source": "_Implicit_PostSubprocessGateway_{nodeId}",
+              "type": "bpmn:SequenceFlow",
+              "data": {
+                "conditionExpression": "=js:vars.{nodeId}.error || vars.{nodeId}.output?.statusCode >= 400",
+                "label": "Error"
+              }
+            },
+            {
+              "condition": "node.data.inputs.branches.length === 0 && !hasEdgeFromHandle('error')",
+              "matchOriginalEdgeByHandle": "default",
+              "preserveEdgeId": true,
+              "source": "{nodeId}",
+              "type": "bpmn:SequenceFlow"
+            }
+          ]
+        }
+      },
+      "inputDefinition": {
+        "type": "object",
+        "properties": {
+          "branches": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "conditionExpression": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "timeout": {
+            "type": "string",
+            "pattern": "^P(?!$)(\\d+Y)?(\\d+M)?(\\d+W)?(\\d+D)?(T(?=\\d)(\\d+H)?(\\d+M)?(\\d+S)?)?$",
+            "errorMessage": {
+              "pattern": "Timeout must be in ISO 8601 duration format (e.g., PT15M, PT1H, P1D)"
+            }
+          },
+          "retryCount": {
+            "type": "number"
+          }
+        }
+      },
+      "inputDefaults": {
+        "branches": [],
+        "timeout": "PT15M",
+        "retryCount": 0
+      },
+      "outputDefinition": {
+        "output": {
+          "type": "object",
+          "description": "HTTP response object",
+          "source": "=response",
+          "var": "output"
+        },
+        "error": {
+          "type": "object",
+          "description": "Error information if the node fails",
+          "source": "=Error",
+          "var": "error",
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "detail",
+              "category",
+              "status"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Error code as a string"
+              },
+              "message": {
+                "type": "string",
+                "description": "High-level error message"
+              },
+              "detail": {
+                "type": "string",
+                "description": "Detailed error description"
+              },
+              "category": {
+                "type": "string",
+                "description": "Error category"
+              },
+              "status": {
+                "type": "integer",
+                "description": "HTTP status code"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "form": {
+        "id": "http-v2-properties",
+        "title": "HTTP Request",
+        "sections": [
+          {
+            "id": "http-config",
+            "title": "Configuration",
+            "collapsible": true,
+            "defaultExpanded": true,
+            "fields": [
+              {
+                "name": "inputs.dapHttpToolbar",
+                "type": "custom",
+                "component": "dap-http-toolbar",
+                "label": ""
+              },
+              {
+                "label": "",
+                "name": "inputs.detail",
+                "type": "custom",
+                "component": "dap-config",
+                "componentProps": {
+                  "connectorDetail": {
+                    "isAppActivity": false,
+                    "packageId": 196648,
+                    "svgIconUrl": "icons/0dad78c9d04c245b126d8edb4c451aa8a0d395d34731cf5702441f6284c70ccc.svg",
+                    "displayName": "HTTP Request",
+                    "assemblyQualifiedName": "UiPath.IntegrationService.Activities.Runtime.Activities.ConnectorActivity, UiPath.IntegrationService.Activities.Runtime, Version=1.22.0.0, Culture=neutral, PublicKeyToken=null",
+                    "description": "Use HTTP requests to interact with APIs via the selected connector and connection configuration.",
+                    "category": "",
+                    "activityColor": "#E56D5C",
+                    "configuration": "{\"connectorKey\":\"uipath-uipath-http\",\"objectName\":\"http-request\",\"httpMethod\":\"POST\",\"activityType\":\"Curated\",\"version\":\"1.0.0\"}",
+                    "uiPathActivityTypeId": "5c4cc855-b42a-37e6-b910-de8588998fce",
+                    "isExperimental": false,
+                    "helpUrlTemplate": "https://docs.uipath.com/{0}/activities/other/latest/integration-service/uipath-uipath-http-HTTP-Request",
+                    "isEnabled": true,
+                    "targetPlatform": "CrossPlatform",
+                    "isAdvanced": false,
+                    "isRestricted": false,
+                    "tags": [
+                      ""
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "id": "branches",
+            "title": "Branches",
+            "collapsible": true,
+            "defaultExpanded": false,
+            "fields": [
+              {
+                "name": "inputs.branches",
+                "type": "custom",
+                "component": "http-branch-editor",
+                "label": "Response branches",
+                "description": "Define conditional branches based on response status or properties",
+                "componentProps": {
+                  "expressionValidationFields": [
+                    {
+                      "subPath": "conditionExpression",
+                      "validationMode": "expression",
+                      "expectedType": "boolean"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "advanced",
+            "title": "Advanced",
+            "collapsible": true,
+            "defaultExpanded": false,
+            "fields": [
+              {
+                "name": "inputs.timeout",
+                "type": "text",
+                "label": "Timeout",
+                "description": "ISO 8601 duration format (for example, PT15M for 15 minutes, PT1H for 1 hour)"
+              },
+              {
+                "name": "inputs.retryCount",
+                "type": "number",
+                "label": "Retry count",
+                "description": "Number of times to retry on failure"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "variables": {
+    "globals": [
+      {
+        "id": "vendorName",
+        "direction": "in",
+        "type": "string",
+        "description": "Legal / trading name of the new vendor being onboarded",
+        "triggerNodeId": "start"
+      },
+      {
+        "id": "gstin",
+        "direction": "in",
+        "type": "string",
+        "description": "15-character GST Identification Number supplied for the vendor",
+        "triggerNodeId": "start"
+      },
+      {
+        "id": "vendorWebsite",
+        "direction": "in",
+        "type": "string",
+        "defaultValue": "",
+        "description": "Vendor's website URL (optional)",
+        "triggerNodeId": "start"
+      },
+      {
+        "id": "vendorCategory",
+        "direction": "in",
+        "type": "string",
+        "defaultValue": "General",
+        "description": "Procurement category for the vendor (optional)",
+        "triggerNodeId": "start"
+      },
+      {
+        "id": "annualSpendInr",
+        "direction": "in",
+        "type": "number",
+        "defaultValue": 0,
+        "description": "Estimated annual spend with this vendor, in INR (optional)",
+        "triggerNodeId": "start"
+      },
+      {
+        "id": "contactEmail",
+        "direction": "in",
+        "type": "string",
+        "defaultValue": "",
+        "description": "Vendor primary contact email (optional)",
+        "triggerNodeId": "start"
+      },
+      {
+        "id": "appyflowApiKey",
+        "direction": "in",
+        "type": "string",
+        "defaultValue": "",
+        "description": "Appyflow key_secret used to call the GST verification API (see https://appyflow.in)",
+        "triggerNodeId": "start"
+      },
+      {
+        "id": "caseId",
+        "direction": "out",
+        "type": "string",
+        "description": "Unique case identifier for this vendor risk assessment run"
+      },
+      {
+        "id": "vendorNameNormalized",
+        "direction": "out",
+        "type": "string",
+        "description": "Normalized vendor name as processed by the flow"
+      },
+      {
+        "id": "riskScore",
+        "direction": "out",
+        "type": "number",
+        "description": "Aggregated risk score (0-100, higher is riskier)"
+      },
+      {
+        "id": "riskTier",
+        "direction": "out",
+        "type": "string",
+        "description": "Risk tier: Low, Medium, or High"
+      },
+      {
+        "id": "riskFlags",
+        "direction": "out",
+        "type": "array",
+        "subType": "string",
+        "description": "All risk flags raised across GST, website, news and financial checks"
+      },
+      {
+        "id": "aiSummary",
+        "direction": "out",
+        "type": "string",
+        "description": "AI-generated narrative summary of the vendor risk assessment"
+      },
+      {
+        "id": "aiRecommendation",
+        "direction": "out",
+        "type": "string",
+        "description": "AI-recommended action: Approve, Manual Review, or Reject"
+      },
+      {
+        "id": "aiRationale",
+        "direction": "out",
+        "type": "string",
+        "description": "AI's rationale supporting the recommendation"
+      },
+      {
+        "id": "finalDecision",
+        "direction": "out",
+        "type": "string",
+        "description": "Final outcome of the case: Auto-Approved, Approved, or Rejected"
+      },
+      {
+        "id": "reviewerNotes",
+        "direction": "out",
+        "type": "string",
+        "description": "Free-text notes entered by the human reviewer, if any"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "financialRisk.output",
+        "type": "any",
+        "description": "The return value of the script",
+        "binding": {
+          "nodeId": "financialRisk",
+          "outputId": "output"
+        }
+      },
+      {
+        "id": "financialRisk.error",
+        "type": "object",
+        "description": "Error information if the node fails",
+        "schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "detail",
+            "category",
+            "status"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Error code as a string"
+            },
+            "message": {
+              "type": "string",
+              "description": "High-level error message"
+            },
+            "detail": {
+              "type": "string",
+              "description": "Detailed error description"
+            },
+            "category": {
+              "type": "string",
+              "description": "Error category"
+            },
+            "status": {
+              "type": "integer",
+              "description": "HTTP status code"
+            }
+          },
+          "additionalProperties": false
+        },
+        "binding": {
+          "nodeId": "financialRisk",
+          "outputId": "error"
+        }
+      },
+      {
+        "id": "aiSummary.output",
+        "type": "object",
+        "description": "Agent response",
+        "binding": {
+          "nodeId": "aiSummary",
+          "outputId": "output"
+        }
+      },
+      {
+        "id": "aiSummary.error",
+        "type": "object",
+        "description": "Error information if the node fails",
+        "schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "detail",
+            "category",
+            "status"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Error code as a string"
+            },
+            "message": {
+              "type": "string",
+              "description": "High-level error message"
+            },
+            "detail": {
+              "type": "string",
+              "description": "Detailed error description"
+            },
+            "category": {
+              "type": "string",
+              "description": "Error category"
+            },
+            "status": {
+              "type": "integer",
+              "description": "HTTP status code"
+            }
+          },
+          "additionalProperties": false
+        },
+        "binding": {
+          "nodeId": "aiSummary",
+          "outputId": "error"
+        }
+      },
+      {
+        "id": "aiSummaryFallback.output",
+        "type": "any",
+        "description": "The return value of the script",
+        "binding": {
+          "nodeId": "aiSummaryFallback",
+          "outputId": "output"
+        }
+      },
+      {
+        "id": "aiSummaryFallback.error",
+        "type": "object",
+        "description": "Error information if the node fails",
+        "schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "detail",
+            "category",
+            "status"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Error code as a string"
+            },
+            "message": {
+              "type": "string",
+              "description": "High-level error message"
+            },
+            "detail": {
+              "type": "string",
+              "description": "Detailed error description"
+            },
+            "category": {
+              "type": "string",
+              "description": "Error category"
+            },
+            "status": {
+              "type": "integer",
+              "description": "HTTP status code"
+            }
+          },
+          "additionalProperties": false
+        },
+        "binding": {
+          "nodeId": "aiSummaryFallback",
+          "outputId": "error"
+        }
+      },
+      {
+        "id": "aiSummaryMerge.output",
+        "type": "any",
+        "description": "The return value of the script",
+        "binding": {
+          "nodeId": "aiSummaryMerge",
+          "outputId": "output"
+        }
+      },
+      {
+        "id": "aiSummaryMerge.error",
+        "type": "object",
+        "description": "Error information if the node fails",
+        "schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "detail",
+            "category",
+            "status"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Error code as a string"
+            },
+            "message": {
+              "type": "string",
+              "description": "High-level error message"
+            },
+            "detail": {
+              "type": "string",
+              "description": "Detailed error description"
+            },
+            "category": {
+              "type": "string",
+              "description": "Error category"
+            },
+            "status": {
+              "type": "integer",
+              "description": "HTTP status code"
+            }
+          },
+          "additionalProperties": false
+        },
+        "binding": {
+          "nodeId": "aiSummaryMerge",
+          "outputId": "error"
+        }
+      },
+      {
+        "id": "riskGate.matchedCase",
+        "type": "string",
+        "description": "The label of the matched branch (true/false label)",
+        "binding": {
+          "nodeId": "riskGate",
+          "outputId": "matchedCase"
+        }
+      },
+      {
+        "id": "riskGate.matchedCaseId",
+        "type": "string",
+        "description": "The branch that was taken (true or false)",
+        "binding": {
+          "nodeId": "riskGate",
+          "outputId": "matchedCaseId"
+        }
+      },
+      {
+        "id": "autoApproveEnd.caseId",
+        "type": "string",
+        "binding": {
+          "nodeId": "autoApproveEnd",
+          "outputId": "caseId"
+        }
+      },
+      {
+        "id": "autoApproveEnd.vendorNameNormalized",
+        "type": "string",
+        "binding": {
+          "nodeId": "autoApproveEnd",
+          "outputId": "vendorNameNormalized"
+        }
+      },
+      {
+        "id": "autoApproveEnd.riskScore",
+        "type": "string",
+        "binding": {
+          "nodeId": "autoApproveEnd",
+          "outputId": "riskScore"
+        }
+      },
+      {
+        "id": "autoApproveEnd.riskTier",
+        "type": "string",
+        "binding": {
+          "nodeId": "autoApproveEnd",
+          "outputId": "riskTier"
+        }
+      },
+      {
+        "id": "autoApproveEnd.riskFlags",
+        "type": "string",
+        "binding": {
+          "nodeId": "autoApproveEnd",
+          "outputId": "riskFlags"
+        }
+      },
+      {
+        "id": "autoApproveEnd.aiSummary",
+        "type": "string",
+        "binding": {
+          "nodeId": "autoApproveEnd",
+          "outputId": "aiSummary"
+        }
+      },
+      {
+        "id": "autoApproveEnd.aiRecommendation",
+        "type": "string",
+        "binding": {
+          "nodeId": "autoApproveEnd",
+          "outputId": "aiRecommendation"
+        }
+      },
+      {
+        "id": "autoApproveEnd.aiRationale",
+        "type": "string",
+        "binding": {
+          "nodeId": "autoApproveEnd",
+          "outputId": "aiRationale"
+        }
+      },
+      {
+        "id": "autoApproveEnd.finalDecision",
+        "type": "string",
+        "binding": {
+          "nodeId": "autoApproveEnd",
+          "outputId": "finalDecision"
+        }
+      },
+      {
+        "id": "autoApproveEnd.reviewerNotes",
+        "type": "string",
+        "binding": {
+          "nodeId": "autoApproveEnd",
+          "outputId": "reviewerNotes"
+        }
+      },
+      {
+        "id": "approvalReview1.output",
+        "type": "object",
+        "description": "Task result data",
+        "binding": {
+          "nodeId": "approvalReview1",
+          "outputId": "output"
+        }
+      },
+      {
+        "id": "approvalReview1.status",
+        "type": "string",
+        "description": "Task completion status (completed, cancelled, timeout)",
+        "binding": {
+          "nodeId": "approvalReview1",
+          "outputId": "status"
+        }
+      },
+      {
+        "id": "approvalOutcome.matchedCase",
+        "type": "string",
+        "description": "The label of the matched branch (true/false label)",
+        "binding": {
+          "nodeId": "approvalOutcome",
+          "outputId": "matchedCase"
+        }
+      },
+      {
+        "id": "approvalOutcome.matchedCaseId",
+        "type": "string",
+        "description": "The branch that was taken (true or false)",
+        "binding": {
+          "nodeId": "approvalOutcome",
+          "outputId": "matchedCaseId"
+        }
+      },
+      {
+        "id": "approvedEnd.caseId",
+        "type": "string",
+        "binding": {
+          "nodeId": "approvedEnd",
+          "outputId": "caseId"
+        }
+      },
+      {
+        "id": "approvedEnd.vendorNameNormalized",
+        "type": "string",
+        "binding": {
+          "nodeId": "approvedEnd",
+          "outputId": "vendorNameNormalized"
+        }
+      },
+      {
+        "id": "approvedEnd.riskScore",
+        "type": "string",
+        "binding": {
+          "nodeId": "approvedEnd",
+          "outputId": "riskScore"
+        }
+      },
+      {
+        "id": "approvedEnd.riskTier",
+        "type": "string",
+        "binding": {
+          "nodeId": "approvedEnd",
+          "outputId": "riskTier"
+        }
+      },
+      {
+        "id": "approvedEnd.riskFlags",
+        "type": "string",
+        "binding": {
+          "nodeId": "approvedEnd",
+          "outputId": "riskFlags"
+        }
+      },
+      {
+        "id": "approvedEnd.aiSummary",
+        "type": "string",
+        "binding": {
+          "nodeId": "approvedEnd",
+          "outputId": "aiSummary"
+        }
+      },
+      {
+        "id": "approvedEnd.aiRecommendation",
+        "type": "string",
+        "binding": {
+          "nodeId": "approvedEnd",
+          "outputId": "aiRecommendation"
+        }
+      },
+      {
+        "id": "approvedEnd.aiRationale",
+        "type": "string",
+        "binding": {
+          "nodeId": "approvedEnd",
+          "outputId": "aiRationale"
+        }
+      },
+      {
+        "id": "approvedEnd.finalDecision",
+        "type": "string",
+        "binding": {
+          "nodeId": "approvedEnd",
+          "outputId": "finalDecision"
+        }
+      },
+      {
+        "id": "approvedEnd.reviewerNotes",
+        "type": "string",
+        "binding": {
+          "nodeId": "approvedEnd",
+          "outputId": "reviewerNotes"
+        }
+      },
+      {
+        "id": "rejectedEnd.caseId",
+        "type": "string",
+        "binding": {
+          "nodeId": "rejectedEnd",
+          "outputId": "caseId"
+        }
+      },
+      {
+        "id": "rejectedEnd.vendorNameNormalized",
+        "type": "string",
+        "binding": {
+          "nodeId": "rejectedEnd",
+          "outputId": "vendorNameNormalized"
+        }
+      },
+      {
+        "id": "rejectedEnd.riskScore",
+        "type": "string",
+        "binding": {
+          "nodeId": "rejectedEnd",
+          "outputId": "riskScore"
+        }
+      },
+      {
+        "id": "rejectedEnd.riskTier",
+        "type": "string",
+        "binding": {
+          "nodeId": "rejectedEnd",
+          "outputId": "riskTier"
+        }
+      },
+      {
+        "id": "rejectedEnd.riskFlags",
+        "type": "string",
+        "binding": {
+          "nodeId": "rejectedEnd",
+          "outputId": "riskFlags"
+        }
+      },
+      {
+        "id": "rejectedEnd.aiSummary",
+        "type": "string",
+        "binding": {
+          "nodeId": "rejectedEnd",
+          "outputId": "aiSummary"
+        }
+      },
+      {
+        "id": "rejectedEnd.aiRecommendation",
+        "type": "string",
+        "binding": {
+          "nodeId": "rejectedEnd",
+          "outputId": "aiRecommendation"
+        }
+      },
+      {
+        "id": "rejectedEnd.aiRationale",
+        "type": "string",
+        "binding": {
+          "nodeId": "rejectedEnd",
+          "outputId": "aiRationale"
+        }
+      },
+      {
+        "id": "rejectedEnd.finalDecision",
+        "type": "string",
+        "binding": {
+          "nodeId": "rejectedEnd",
+          "outputId": "finalDecision"
+        }
+      },
+      {
+        "id": "rejectedEnd.reviewerNotes",
+        "type": "string",
+        "binding": {
+          "nodeId": "rejectedEnd",
+          "outputId": "reviewerNotes"
+        }
+      },
+      {
+        "id": "intake.output",
+        "type": "any",
+        "description": "The return value of the script",
+        "binding": {
+          "nodeId": "intake",
+          "outputId": "output"
+        }
+      },
+      {
+        "id": "intake.error",
+        "type": "object",
+        "description": "Error information if the node fails",
+        "schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "detail",
+            "category",
+            "status"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Error code as a string"
+            },
+            "message": {
+              "type": "string",
+              "description": "High-level error message"
+            },
+            "detail": {
+              "type": "string",
+              "description": "Detailed error description"
+            },
+            "category": {
+              "type": "string",
+              "description": "Error category"
+            },
+            "status": {
+              "type": "integer",
+              "description": "HTTP status code"
+            }
+          },
+          "additionalProperties": false
+        },
+        "binding": {
+          "nodeId": "intake",
+          "outputId": "error"
+        }
+      },
+      {
+        "id": "gstParse.output",
+        "type": "any",
+        "description": "The return value of the script",
+        "binding": {
+          "nodeId": "gstParse",
+          "outputId": "output"
+        }
+      },
+      {
+        "id": "gstParse.error",
+        "type": "object",
+        "description": "Error information if the node fails",
+        "schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "detail",
+            "category",
+            "status"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Error code as a string"
+            },
+            "message": {
+              "type": "string",
+              "description": "High-level error message"
+            },
+            "detail": {
+              "type": "string",
+              "description": "Detailed error description"
+            },
+            "category": {
+              "type": "string",
+              "description": "Error category"
+            },
+            "status": {
+              "type": "integer",
+              "description": "HTTP status code"
+            }
+          },
+          "additionalProperties": false
+        },
+        "binding": {
+          "nodeId": "gstParse",
+          "outputId": "error"
+        }
+      },
+      {
+        "id": "gstFallback.output",
+        "type": "any",
+        "description": "The return value of the script",
+        "binding": {
+          "nodeId": "gstFallback",
+          "outputId": "output"
+        }
+      },
+      {
+        "id": "gstFallback.error",
+        "type": "object",
+        "description": "Error information if the node fails",
+        "schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "detail",
+            "category",
+            "status"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Error code as a string"
+            },
+            "message": {
+              "type": "string",
+              "description": "High-level error message"
+            },
+            "detail": {
+              "type": "string",
+              "description": "Detailed error description"
+            },
+            "category": {
+              "type": "string",
+              "description": "Error category"
+            },
+            "status": {
+              "type": "integer",
+              "description": "HTTP status code"
+            }
+          },
+          "additionalProperties": false
+        },
+        "binding": {
+          "nodeId": "gstFallback",
+          "outputId": "error"
+        }
+      },
+      {
+        "id": "webParse.output",
+        "type": "any",
+        "description": "The return value of the script",
+        "binding": {
+          "nodeId": "webParse",
+          "outputId": "output"
+        }
+      },
+      {
+        "id": "webParse.error",
+        "type": "object",
+        "description": "Error information if the node fails",
+        "schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "detail",
+            "category",
+            "status"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Error code as a string"
+            },
+            "message": {
+              "type": "string",
+              "description": "High-level error message"
+            },
+            "detail": {
+              "type": "string",
+              "description": "Detailed error description"
+            },
+            "category": {
+              "type": "string",
+              "description": "Error category"
+            },
+            "status": {
+              "type": "integer",
+              "description": "HTTP status code"
+            }
+          },
+          "additionalProperties": false
+        },
+        "binding": {
+          "nodeId": "webParse",
+          "outputId": "error"
+        }
+      },
+      {
+        "id": "webFallback.output",
+        "type": "any",
+        "description": "The return value of the script",
+        "binding": {
+          "nodeId": "webFallback",
+          "outputId": "output"
+        }
+      },
+      {
+        "id": "webFallback.error",
+        "type": "object",
+        "description": "Error information if the node fails",
+        "schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "detail",
+            "category",
+            "status"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Error code as a string"
+            },
+            "message": {
+              "type": "string",
+              "description": "High-level error message"
+            },
+            "detail": {
+              "type": "string",
+              "description": "Detailed error description"
+            },
+            "category": {
+              "type": "string",
+              "description": "Error category"
+            },
+            "status": {
+              "type": "integer",
+              "description": "HTTP status code"
+            }
+          },
+          "additionalProperties": false
+        },
+        "binding": {
+          "nodeId": "webFallback",
+          "outputId": "error"
+        }
+      },
+      {
+        "id": "newsParse.output",
+        "type": "any",
+        "description": "The return value of the script",
+        "binding": {
+          "nodeId": "newsParse",
+          "outputId": "output"
+        }
+      },
+      {
+        "id": "newsParse.error",
+        "type": "object",
+        "description": "Error information if the node fails",
+        "schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "detail",
+            "category",
+            "status"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Error code as a string"
+            },
+            "message": {
+              "type": "string",
+              "description": "High-level error message"
+            },
+            "detail": {
+              "type": "string",
+              "description": "Detailed error description"
+            },
+            "category": {
+              "type": "string",
+              "description": "Error category"
+            },
+            "status": {
+              "type": "integer",
+              "description": "HTTP status code"
+            }
+          },
+          "additionalProperties": false
+        },
+        "binding": {
+          "nodeId": "newsParse",
+          "outputId": "error"
+        }
+      },
+      {
+        "id": "newsFallback.output",
+        "type": "any",
+        "description": "The return value of the script",
+        "binding": {
+          "nodeId": "newsFallback",
+          "outputId": "output"
+        }
+      },
+      {
+        "id": "newsFallback.error",
+        "type": "object",
+        "description": "Error information if the node fails",
+        "schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "detail",
+            "category",
+            "status"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Error code as a string"
+            },
+            "message": {
+              "type": "string",
+              "description": "High-level error message"
+            },
+            "detail": {
+              "type": "string",
+              "description": "Detailed error description"
+            },
+            "category": {
+              "type": "string",
+              "description": "Error category"
+            },
+            "status": {
+              "type": "integer",
+              "description": "HTTP status code"
+            }
+          },
+          "additionalProperties": false
+        },
+        "binding": {
+          "nodeId": "newsFallback",
+          "outputId": "error"
+        }
+      },
+      {
+        "id": "start.output",
+        "type": "object",
+        "description": "Data passed when manually triggering the process.",
+        "binding": {
+          "nodeId": "start",
+          "outputId": "output"
+        }
+      },
+      {
+        "id": "gstVerification1.output",
+        "type": "object",
+        "description": "HTTP response object",
+        "binding": {
+          "nodeId": "gstVerification1",
+          "outputId": "output"
+        }
+      },
+      {
+        "id": "gstVerification1.error",
+        "type": "object",
+        "description": "Error information if the node fails",
+        "schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "detail",
+            "category",
+            "status"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Error code as a string"
+            },
+            "message": {
+              "type": "string",
+              "description": "High-level error message"
+            },
+            "detail": {
+              "type": "string",
+              "description": "Detailed error description"
+            },
+            "category": {
+              "type": "string",
+              "description": "Error category"
+            },
+            "status": {
+              "type": "integer",
+              "description": "HTTP status code"
+            }
+          },
+          "additionalProperties": false
+        },
+        "binding": {
+          "nodeId": "gstVerification1",
+          "outputId": "error"
+        }
+      },
+      {
+        "id": "websiteCheck1.output",
+        "type": "object",
+        "description": "HTTP response object",
+        "binding": {
+          "nodeId": "websiteCheck1",
+          "outputId": "output"
+        }
+      },
+      {
+        "id": "websiteCheck1.error",
+        "type": "object",
+        "description": "Error information if the node fails",
+        "schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "detail",
+            "category",
+            "status"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Error code as a string"
+            },
+            "message": {
+              "type": "string",
+              "description": "High-level error message"
+            },
+            "detail": {
+              "type": "string",
+              "description": "Detailed error description"
+            },
+            "category": {
+              "type": "string",
+              "description": "Error category"
+            },
+            "status": {
+              "type": "integer",
+              "description": "HTTP status code"
+            }
+          },
+          "additionalProperties": false
+        },
+        "binding": {
+          "nodeId": "websiteCheck1",
+          "outputId": "error"
+        }
+      },
+      {
+        "id": "newsSearch1.output",
+        "type": "object",
+        "description": "HTTP response object",
+        "binding": {
+          "nodeId": "newsSearch1",
+          "outputId": "output"
+        }
+      },
+      {
+        "id": "newsSearch1.error",
+        "type": "object",
+        "description": "Error information if the node fails",
+        "schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "detail",
+            "category",
+            "status"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Error code as a string"
+            },
+            "message": {
+              "type": "string",
+              "description": "High-level error message"
+            },
+            "detail": {
+              "type": "string",
+              "description": "Detailed error description"
+            },
+            "category": {
+              "type": "string",
+              "description": "Error category"
+            },
+            "status": {
+              "type": "integer",
+              "description": "HTTP status code"
+            }
+          },
+          "additionalProperties": false
+        },
+        "binding": {
+          "nodeId": "newsSearch1",
+          "outputId": "error"
+        }
+      }
+    ]
+  },
+  "bindings": [
+    {
+      "id": "bIt3rQY8J",
+      "name": "uipath-uipath-http connection",
+      "type": "string",
+      "resource": "connection",
+      "resourceKey": "",
+      "default": "ImplicitConnection",
+      "propertyAttribute": "ConnectionId"
+    },
+    {
+      "id": "bi8vZpGlQ",
+      "name": "FolderKey",
+      "type": "string",
+      "resource": "connection",
+      "resourceKey": "",
+      "propertyAttribute": "FolderKey"
+    }
+  ],
+  "solutionId": "uip-sw-local://Folder/a6bfc8fa-1bff-4fa7-b91a-08deee297a60",
+  "projectId": "7aebf686-8061-46c9-b5d8-fc0d2ea416a3",
+  "layout": {
+    "nodes": {
+      "financialRisk": {
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "size": {
+          "width": 96,
+          "height": 96
+        },
+        "collapsed": false
+      },
+      "aiSummary": {
+        "position": {
+          "x": 192,
+          "y": 0
+        },
+        "size": {
+          "width": 288,
+          "height": 96
+        },
+        "collapsed": false
+      },
+      "aiSummaryFallback": {
+        "position": {
+          "x": 576,
+          "y": 96
+        },
+        "size": {
+          "width": 96,
+          "height": 96
+        },
+        "collapsed": false
+      },
+      "aiSummaryMerge": {
+        "position": {
+          "x": 576,
+          "y": -96
+        },
+        "size": {
+          "width": 96,
+          "height": 96
+        },
+        "collapsed": false
+      },
+      "riskGate": {
+        "position": {
+          "x": 768,
+          "y": -96
+        },
+        "size": {
+          "width": 96,
+          "height": 96
+        },
+        "collapsed": false
+      },
+      "autoApproveEnd": {
+        "position": {
+          "x": 960,
+          "y": -192
+        },
+        "size": {
+          "width": 96,
+          "height": 96
+        },
+        "collapsed": false
+      },
+      "approvalReview1": {
+        "position": {
+          "x": 960,
+          "y": 0
+        },
+        "size": {
+          "width": 96,
+          "height": 96
+        },
+        "collapsed": false
+      },
+      "approvalOutcome": {
+        "position": {
+          "x": 1152,
+          "y": 0
+        },
+        "size": {
+          "width": 96,
+          "height": 96
+        },
+        "collapsed": false
+      },
+      "approvedEnd": {
+        "position": {
+          "x": 1344,
+          "y": -96
+        },
+        "size": {
+          "width": 96,
+          "height": 96
+        },
+        "collapsed": false
+      },
+      "rejectedEnd": {
+        "position": {
+          "x": 1344,
+          "y": 96
+        },
+        "size": {
+          "width": 96,
+          "height": 96
+        },
+        "collapsed": false
+      },
+      "intake": {
+        "position": {
+          "x": -1344,
+          "y": 288
+        },
+        "size": {
+          "width": 96,
+          "height": 96
+        },
+        "collapsed": false
+      },
+      "gstParse": {
+        "position": {
+          "x": -960,
+          "y": 192
+        },
+        "size": {
+          "width": 96,
+          "height": 96
+        },
+        "collapsed": false
+      },
+      "gstFallback": {
+        "position": {
+          "x": -960,
+          "y": 384
+        },
+        "size": {
+          "width": 96,
+          "height": 96
+        },
+        "collapsed": false
+      },
+      "webParse": {
+        "position": {
+          "x": -576,
+          "y": 96
+        },
+        "size": {
+          "width": 96,
+          "height": 96
+        },
+        "collapsed": false
+      },
+      "webFallback": {
+        "position": {
+          "x": -576,
+          "y": 288
+        },
+        "size": {
+          "width": 96,
+          "height": 96
+        },
+        "collapsed": false
+      },
+      "newsParse": {
+        "position": {
+          "x": -192,
+          "y": 0
+        },
+        "size": {
+          "width": 96,
+          "height": 96
+        },
+        "collapsed": false
+      },
+      "newsFallback": {
+        "position": {
+          "x": -192,
+          "y": 192
+        },
+        "size": {
+          "width": 96,
+          "height": 96
+        },
+        "collapsed": false
+      },
+      "start": {
+        "position": {
+          "x": -1536,
+          "y": 288
+        },
+        "size": {
+          "width": 96,
+          "height": 96
+        },
+        "collapsed": false
+      },
+      "gstVerification1": {
+        "position": {
+          "x": -1152,
+          "y": 288
+        },
+        "size": {
+          "width": 96,
+          "height": 96
+        },
+        "collapsed": false
+      },
+      "websiteCheck1": {
+        "position": {
+          "x": -768,
+          "y": 192
+        },
+        "size": {
+          "width": 96,
+          "height": 96
+        },
+        "collapsed": false
+      },
+      "newsSearch1": {
+        "position": {
+          "x": -384,
+          "y": 96
+        },
+        "size": {
+          "width": 96,
+          "height": 96
+        },
+        "collapsed": false
+      }
+    }
+  }
+}

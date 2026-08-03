@@ -1,0 +1,21 @@
+{
+  "version": "1.0",
+  "schemaVersion": 2,
+  "id": "eval-set-001",
+  "name": "Dataset",
+  "evaluatorRefs": [
+    "llm-judge-evaluator",
+    "exact-match-evaluator",
+    "llm-judge-trajectory-evaluator"
+  ],
+  "evaluations": [],
+  "fileName": "evaluation-set.json",
+  "createdAt": "2026-08-02T18:39:46.968Z",
+  "updatedAt": "2026-08-02T18:39:46.968Z",
+  "target": {
+    "kind": "flow",
+    "entrypoint": "start"
+  },
+  "nodeEval": false,
+  "selectedEntrypoint": "start"
+}

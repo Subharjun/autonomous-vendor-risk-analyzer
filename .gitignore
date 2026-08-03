@@ -1,0 +1,5 @@
+dist/
+*.zip
+.DS_Store
+userProfile/
+**/debug_overwrites.json

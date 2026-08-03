@@ -1,0 +1,12 @@
+{
+    "DocVersion": "1.0.0",
+    "StudioMinVersion": "2025.10.0",
+    "SolutionId": "a6bfc8fa-1bff-4fa7-b91a-08deee297a60",
+    "Projects": [
+        {
+            "Type": "Flow",
+            "ProjectRelativePath": "Autonomous_Vendor_Risk_Analyzer/project.uiproj",
+            "Id": "7aebf686-8061-46c9-b5d8-fc0d2ea416a3"
+        }
+    ]
+}
