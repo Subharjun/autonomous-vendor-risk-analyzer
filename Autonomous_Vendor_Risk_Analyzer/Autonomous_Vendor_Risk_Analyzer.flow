@@ -75,13 +75,12 @@
       "inputs": {
         "source": "0d6f1791-5b37-48a0-aaac-57d595582b8c",
         "errorHandlingEnabled": true,
-        "systemPrompt": "You are a vendor risk analyst assistant. Ground every statement in the provided briefing.",
-        "userPrompt": "Write the summary, recommendedAction, and rationale for the vendor risk briefing.",
         "agentInputVariables": [
           {
             "id": "financialRisk__output__briefingText",
             "type": "string",
-            "binding": "=$vars.financialRisk.output.briefingText"
+            "binding": "=$vars.financialRisk.output.briefingText",
+            "description": "Bound from $vars.financialRisk.output.briefingText"
           }
         ],
         "agentOutputVariables": [
